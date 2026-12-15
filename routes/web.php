@@ -26,6 +26,12 @@ Route::get('/', function (Request $request) {
     return redirect()->route('home', ['locale' => $locale]);
 });
 
+Route::get('/app', function (Request $request) {
+    $locale = $request->session()->get('locale', 'ru');
+
+    return redirect()->route('mini-app.show', ['locale' => in_array($locale, ['ru', 'uz'], true) ? $locale : 'ru']);
+});
+
 Route::get('/manifest.webmanifest', function () {
     return response(file_get_contents(public_path('manifest.webmanifest')), 200, [
         'Content-Type' => 'application/manifest+json',
@@ -67,6 +73,9 @@ Route::prefix('{locale}')
         Route::get('/mini-app', [TelegramMiniAppController::class, 'show'])->name('mini-app.show');
         Route::post('/auth/telegram/mini-app', [TelegramMiniAppController::class, 'login'])
             ->middleware('throttle:20,1')->name('auth.telegram.mini-app');
+
+        Route::post('/auth/telegram/mini-app/demo', [TelegramMiniAppController::class, 'demo'])
+            ->middleware('throttle:20,1')->name('auth.telegram.mini-app.demo');
 
         Route::get('/login', [TelegramLoginController::class, 'show'])->name('login');
         Route::post('/auth/telegram/start', [TelegramLoginController::class, 'start'])

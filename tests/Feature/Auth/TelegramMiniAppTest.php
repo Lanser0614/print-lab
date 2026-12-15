@@ -81,8 +81,65 @@ class TelegramMiniAppTest extends TestCase
         $this->postJson('/ru/auth/telegram/mini-app', $data)->assertNotFound();
     }
 
+    public function test_local_demo_logs_in_only_dedicated_customer_and_reuses_it(): void
+    {
+        $this->app->detectEnvironment(fn () => 'local');
+        config()->set('services.telegram.mini_app_dev_mode', true);
+        config()->set('services.telegram.driver', 'fake');
+
+        $this->postJson('http://localhost/ru/auth/telegram/mini-app/demo')
+            ->assertOk()->assertJsonStructure(['redirect_to']);
+        $user = User::query()->where('email', 'miniapp-demo@printlab.test')->firstOrFail();
+        $this->assertAuthenticatedAs($user);
+        $this->assertNull($user->telegram_id);
+        $this->assertNull($user->password);
+
+        $this->postJson('http://127.0.0.1/ru/auth/telegram/mini-app/demo')->assertOk();
+        $this->assertDatabaseCount('users', 1);
+    }
+
+    public function test_demo_is_denied_outside_local_even_when_flag_is_enabled(): void
+    {
+        config()->set('services.telegram.mini_app_dev_mode', true);
+        $this->postJson('http://localhost/ru/auth/telegram/mini-app/demo')->assertNotFound();
+        $this->assertGuest();
+    }
+
+    public function test_demo_is_denied_on_external_host_or_with_real_driver_or_disabled_flag(): void
+    {
+        $this->app->detectEnvironment(fn () => 'local');
+        config()->set('services.telegram.mini_app_dev_mode', true);
+        config()->set('services.telegram.driver', 'fake');
+        $this->postJson('https://printlab.uz/ru/auth/telegram/mini-app/demo')->assertNotFound();
+
+        config()->set('services.telegram.driver', 'http');
+        $this->postJson('http://localhost/ru/auth/telegram/mini-app/demo')->assertNotFound();
+
+        config()->set('services.telegram.driver', 'fake');
+        config()->set('services.telegram.mini_app_dev_mode', false);
+        $this->postJson('http://localhost/ru/auth/telegram/mini-app/demo')->assertNotFound();
+        $this->assertGuest();
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_demo_never_uses_an_admin_account(): void
+    {
+        $this->app->detectEnvironment(fn () => 'local');
+        config()->set('services.telegram.mini_app_dev_mode', true);
+        config()->set('services.telegram.driver', 'fake');
+        config()->set('filament-admin.emails', ['miniapp-demo@printlab.test']);
+        $this->postJson('http://localhost/ru/auth/telegram/mini-app/demo')->assertForbidden();
+        $this->assertGuest();
+    }
+
+    public function test_short_app_url_redirects_to_localized_entry(): void
+    {
+        $this->get('/app')->assertRedirect(route('mini-app.show', ['locale' => 'ru']));
+    }
+
     public function test_entry_page_is_not_cacheable(): void
     {
-        $this->get('/ru/mini-app')->assertOk()->assertSee('telegram-web-app.js')->assertHeaderContains('Cache-Control', 'no-store');
+        $response = $this->get('/ru/mini-app')->assertOk()->assertSee('telegram-web-app.js');
+        $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
     }
 }
