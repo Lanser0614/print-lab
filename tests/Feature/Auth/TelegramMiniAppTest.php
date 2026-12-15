@@ -160,9 +160,34 @@ class TelegramMiniAppTest extends TestCase
                 ->assertDontSee('pl-topbar', false);
         }
 
-        $this->get('/ru/mini-app?screen=studio')->assertSee($product->localizedName())->assertSee('mini_app=1', false);
+        $this->get('/ru/mini-app?screen=studio')->assertSee($product->localizedName())
+            ->assertSee('/ru/mini-app/studio/'.$product->slug, false)
+            ->assertSee('/ru/mini-app/ai-studio/'.$product->slug, false)
+            ->assertDontSee('/ru/constructor/v2/', false);
         $this->get('/ru/mini-app?screen=orders')->assertSee('#'.$ownOrder->id.' ·')->assertDontSee('#'.$otherOrder->id.' ·');
-        $this->get('/ru/constructor/v2/'.$product->slug.'?mini_app=1')->assertOk()->assertSee('constructor-mini-app', false)->assertSee('screen=orders', false);
+        $this->get('/ru/mini-app/studio/'.$product->slug)->assertOk()
+            ->assertSee('constructor-mini-app', false)
+            ->assertSee('@media all', false)
+            ->assertSee('screen=orders', false)
+            ->assertSee('/ru/mini-app/ai-studio/'.$product->slug, false)
+            ->assertDontSee('<header class="site-header">', false);
+        $this->get('/ru/mini-app/ai-studio/'.$product->slug)->assertOk()
+            ->assertSee('studio-mini-app', false)
+            ->assertSee('@media all', false)
+            ->assertSee('/ru/mini-app/studio/'.$product->slug, false)
+            ->assertDontSee('/ru/constructor/v2/', false);
+        $this->get('/ru/constructor/v2/'.$product->slug)->assertOk()
+            ->assertDontSee('class="constructor-v2 constructor-mini-app"', false)
+            ->assertSee('@media (max-width: 768px)', false);
+    }
+
+    public function test_guest_cannot_enter_dedicated_editor_routes(): void
+    {
+        $product = Product::factory()->create(['is_active' => true]);
+        $this->get('/ru/mini-app/studio/'.$product->slug)
+            ->assertRedirect(route('mini-app.show', ['screen' => 'studio']));
+        $this->get('/ru/mini-app/ai-studio/'.$product->slug)
+            ->assertRedirect(route('mini-app.show', ['screen' => 'studio']));
     }
 
     public function test_guest_and_unrelated_web_session_cannot_open_private_mini_app_shell(): void

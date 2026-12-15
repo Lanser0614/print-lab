@@ -15,7 +15,7 @@ Once app is healthy, seed once: `docker compose exec app php artisan db:seed`.
 An existing .env is never replaced. For an existing checkout, manually set CONSTRUCTOR_V2_ENABLED=true, REDESIGN_V2_ENABLED=true, TELEGRAM_MINI_APP_ENABLED=true and AI_IMAGE_DRIVER=fake. Run `docker compose restart app` after configuration edits. APP_KEY is only generated if blank. The stack never drops databases or runs demo seeders automatically.
 
 - http://localhost:8000/app (automatic local demo login, opens dedicated mobile shell at /ru/mini-app?screen=home)
-- Mini App tabs: Home, Catalog, Studio, Orders, Profile. Existing Canvas/AI editor is reused with Mini App return links and order-success navigation. Public website stays separate.
+- Mini App tabs: Home, Catalog, Studio, Orders, Profile. Dedicated editor URLs under /ru/mini-app/studio/{slug} and /ru/mini-app/ai-studio/{slug} reuse Canvas/AI logic but always render the mobile layout (even on a desktop browser). Variant/side and AI handoff stay in Mini App; order success returns to Orders. Public website stays separate.
 - http://localhost:8000/ru/mini-app (localized entry)
 - http://localhost:8000/ru/constructor/v2/classic-t-shirt
 - http://localhost:8000/ru/ai-studio/classic-t-shirt

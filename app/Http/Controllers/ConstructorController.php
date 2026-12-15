@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use Illuminate\Http\Request;
+use Illuminate\Http\RedirectResponse;
 use App\Models\ProductVariant;
 use App\Models\ProductPrintArea;
 use Illuminate\Contracts\View\View;
@@ -28,6 +29,35 @@ class ConstructorController extends Controller
     public function aiStudio(Request $request, string $locale, Product $product): View
     {
         return $this->renderConstructor($request, $product, 'constructor.ai-studio');
+    }
+
+    public function miniAppEditor(Request $request, string $locale, Product $product): View|RedirectResponse
+    {
+        return $this->renderMiniApp($request, $product, 'constructor.v2');
+    }
+
+    public function miniAppAiStudio(Request $request, string $locale, Product $product): View|RedirectResponse
+    {
+        return $this->renderMiniApp($request, $product, 'constructor.ai-studio');
+    }
+
+    private function renderMiniApp(Request $request, Product $product, string $view): View|RedirectResponse
+    {
+        abort_unless(config('services.telegram.mini_app_enabled') && $product->is_active, 404);
+
+        $user = $request->user();
+        $mode = $request->session()->get('mini_app_mode');
+        $demoAllowed = app()->environment('local')
+            && config('services.telegram.mini_app_dev_mode')
+            && config('services.telegram.driver') === 'fake'
+            && in_array($request->getHost(), ['localhost', '127.0.0.1', '[::1]', '::1'], true);
+
+        if ($user === null || $request->session()->get('mini_app_user_id') !== $user->id
+            || ! ($mode === 'telegram' || ($mode === 'demo' && $demoAllowed))) {
+            return redirect()->route('mini-app.show', ['screen' => 'studio']);
+        }
+
+        return $this->renderConstructor($request, $product, $view);
     }
 
     private function renderConstructor(Request $request, Product $product, string $view): View
