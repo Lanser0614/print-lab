@@ -546,6 +546,7 @@ input[type=color] { width: 36px; height: 30px; border-radius: 6px; border: 1px s
   }
   .mobile-panel .side-select { width: 100%; margin-bottom: 14px; }
 }
+@include('constructor.partials.editor-tools-style')
 </style>
 </head>
 <body>
@@ -579,9 +580,9 @@ input[type=color] { width: 36px; height: 30px; border-radius: 6px; border: 1px s
     </div>
   </div>
   <div class="header-center">
-    <button class="undo-btn" onclick="undo()" title="{{ __('site.constructor_undo') }}">↩</button>
+    <button type="button" id="editorUndo" class="undo-btn" disabled aria-label="{{ __('site.constructor_undo') }}" onclick="undo()" title="{{ __('site.constructor_undo') }}">↩</button>
     <button class="add-btn" onclick="toggleAddMenu()" title="{{ __('site.constructor_add') }}">+</button>
-    <button class="undo-btn" onclick="redo()" title="{{ __('site.constructor_redo') }}">↪</button>
+    <button type="button" id="editorRedo" class="undo-btn" disabled aria-label="{{ __('site.constructor_redo') }}" onclick="redo()" title="{{ __('site.constructor_redo') }}">↪</button>
   </div>
   <div class="header-right">
     <button class="btn btn-ghost" onclick="exportPrintOnly()">{{ __('site.constructor_print_btn') }}</button>
@@ -697,8 +698,14 @@ input[type=color] { width: 36px; height: 30px; border-radius: 6px; border: 1px s
     </div>
 
     <!-- TRANSFORM -->
-    <div class="panel-section">
+    <div class="panel-section" id="transformPanel" style="display:none">
       <div class="panel-label">{{ __('site.constructor_transform') }}</div>
+      <div class="editor-quick-tools">
+        <button type="button" class="btn btn-ghost" onclick="duplicateSelectedLayer()">{{ __('site.constructor_duplicate') }}</button>
+        <button type="button" class="btn btn-ghost" onclick="centerSelectedLayer()">{{ __('site.constructor_center') }}</button>
+        <button type="button" class="btn btn-ghost" onclick="moveSelectedLayer(1)">{{ __('site.constructor_layer_up') }}</button>
+        <button type="button" class="btn btn-ghost" onclick="moveSelectedLayer(-1)">{{ __('site.constructor_layer_down') }}</button>
+      </div>
       <div class="field-group">
         <div class="field-label">{{ __('site.constructor_rotation') }} <span class="field-val" id="rotVal">0</span>°</div>
         <input type="range" id="rotR" min="-180" max="180" value="0" oninput="document.getElementById('rotVal').textContent=this.value;updateTransform('rotation',parseFloat(this.value))">
@@ -727,7 +734,7 @@ input[type=color] { width: 36px; height: 30px; border-radius: 6px; border: 1px s
     </div>
 
     <!-- LAYERS -->
-    <div class="panel-section" style="padding-bottom:0;border-bottom:none">
+    <div class="panel-section" id="layersHeading" style="padding-bottom:0;border-bottom:none">
       <div class="panel-label">{{ __('site.constructor_layers') }} <span style="color:var(--accent);font-weight:600" id="layerCnt">0</span></div>
     </div>
     <div class="layers-list" id="layersList">
@@ -961,7 +968,7 @@ function scheduleCurrentSideDraftSave() {
 
 function layerFromDraft(raw) {
   const layer = {
-    id: raw.id,
+    id: Number(raw.id),
     type: raw.type,
     name: raw.name,
     x: Number(raw.x),
@@ -1007,7 +1014,7 @@ async function restoreCurrentSideDraft() {
   if (!Array.isArray(draft?.layers) || draft.layers.length === 0) return;
 
   layers = draft.layers.map(layerFromDraft);
-  selectedId = draft.selectedId || layers[layers.length - 1]?.id || null;
+  selectedId = layers.find(layer => layer.id === Number(draft.selectedId))?.id ?? layers[layers.length - 1]?.id ?? null;
   nextId = layers.reduce((max, layer) => {
     const id = Number(layer.id);
     return Number.isFinite(id) ? Math.max(max, id + 1) : max;
@@ -1646,9 +1653,19 @@ function updateLayersList() {
     const div = document.createElement('div');
     div.className = 'layer-item' + (layer.id === selectedId ? ' selected' : '');
     const icons = { image:'🖼', text:'T', rect:'▭', circle:'○', star:'★' };
-    div.innerHTML = `<span class="layer-icon">${icons[layer.type]||'□'}</span>
-      <span class="layer-name">${layer.name}</span>
-      <button class="layer-del" onclick="deleteLayer(${layer.id},event)">✕</button>`;
+    const icon = document.createElement('span');
+    icon.className = 'layer-icon';
+    icon.textContent = icons[layer.type] || '□';
+    const name = document.createElement('span');
+    name.className = 'layer-name';
+    name.textContent = layer.name || '';
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'layer-del';
+    remove.textContent = '✕';
+    remove.setAttribute('aria-label', @json(__('site.constructor_remove_layer')));
+    remove.addEventListener('click', event => deleteLayer(layer.id, event));
+    div.append(icon, name, remove);
     div.addEventListener('click', () => { selectedId = layer.id; refreshUI(); });
     list.appendChild(div);
   });
@@ -1657,6 +1674,7 @@ function updateLayersList() {
 function updateRightPanel() {
   const sel = layers.find(l => l.id === selectedId);
   const textPanel = document.getElementById('textPanel');
+  document.getElementById('transformPanel').style.display = sel ? 'block' : 'none';
 
   if (!sel) {
     textPanel.style.display='none';
@@ -1688,6 +1706,7 @@ function updateRightPanel() {
 function updateSelectedText() {
   const sel = layers.find(l => l.id === selectedId);
   if (!sel || sel.type !== 'text') return;
+  saveHistory('text:' + sel.id + ':' + (document.activeElement?.id || 'input'));
   sel.text = document.getElementById('textInput').value;
   sel.fontFamily = document.getElementById('fontSel').value;
   sel.fontSize = parseInt(document.getElementById('fontSizeR').value);
@@ -1710,6 +1729,7 @@ function syncTxtColor() {
 function toggleBold() {
   const sel = layers.find(l => l.id === selectedId);
   if (!sel || sel.type !== 'text') return;
+  saveHistory();
   sel.bold = !sel.bold;
   document.getElementById('boldBtn').style.fontWeight = sel.bold ? '800' : '400';
   document.getElementById('boldBtn').style.borderColor = sel.bold ? 'var(--accent)' : '';
@@ -1720,6 +1740,8 @@ function toggleBold() {
 function updateTransform(prop, val) {
   const sel = layers.find(l => l.id === selectedId);
   if (!sel) return;
+  if (sel[prop] === val) return;
+  saveHistory('transform:' + sel.id + ':' + prop);
   sel[prop === 'blend' ? 'blend' : prop] = val;
   renderAll();
   scheduleCurrentSideDraftSave();
@@ -1839,8 +1861,6 @@ function beginCanvasInteraction(e) {
   if (hit) {
     selectedId = hit.id;
     if (!selectionHit) selectionHit = getSelectionHit(hit, x, y);
-    saveHistory();
-
     if (selectionHit?.type === 'resize') {
       const distance = Math.max(1, Math.hypot(x - hit.x, y - hit.y));
       activeInteraction = {
@@ -1878,6 +1898,10 @@ function updateCanvasInteraction(e) {
   if (activeInteraction && selectedId) {
     const sel = layers.find(l => l.id === activeInteraction.id);
     if (!sel) return;
+    if (!activeInteraction.started) {
+      saveHistory();
+      activeInteraction.started = true;
+    }
 
     if (activeInteraction.type === 'move') {
       sel.x = x - activeInteraction.offX;
@@ -1904,7 +1928,7 @@ function updateCanvasInteraction(e) {
 }
 
 function endCanvasInteraction() {
-  const changed = !!activeInteraction;
+  const changed = !!activeInteraction?.started;
   activeInteraction = null;
   canvas.style.cursor = 'default';
   if (changed) scheduleCurrentSideDraftSave();
@@ -1925,26 +1949,12 @@ canvas.addEventListener('touchmove', e => {
   updateCanvasInteraction(e);
 }, {passive:false});
 canvas.addEventListener('touchend', endCanvasInteraction);
+canvas.addEventListener('touchcancel', endCanvasInteraction);
 
 // ============================================================
 // HISTORY
 // ============================================================
-function saveHistory() {
-  history.push(JSON.stringify(layers.map(l => {
-    const {img, ...rest} = l;
-    return {...rest, _hasImg: !!img};
-  })));
-  future = [];
-  if (history.length > 30) history.shift();
-}
-
-function undo() {
-  if (!history.length) return;
-  future.push(JSON.stringify(layers.map(l => { const {img,...r}=l; return r; })));
-  // Simple undo — just remove last layer for simplicity
-  showToast(@json(__('site.constructor_undone')));
-}
-function redo() { showToast(@json(__('site.constructor_redone'))); }
+@include('constructor.partials.editor-tools')
 
 // ============================================================
 // ADD MENU
@@ -2460,6 +2470,7 @@ function mobileSwitchTab(tab) {
 
   if (tab === 'layers' || tab === 'props') {
     document.getElementById(tabMap[tab])?.classList.add('active');
+    panelRight.dataset.editorTab = tab;
     panelRight.classList.add('mobile-open');
     if (tab === 'layers') {
       setTimeout(() => {
