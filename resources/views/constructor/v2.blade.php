@@ -41,7 +41,7 @@
             'unit' => 'ratio',
         ]])->all(),
         'routes' => [
-            'constructor' => route('constructor.show', $product),
+            'constructor' => route('constructor.v2', $product),
             'generatePrint' => url('/api/generated-prints'),
             'storeOrderRequest' => route('order-requests.store'),
             'success' => route('home'),
@@ -59,7 +59,7 @@
 <head>
 @include('partials.gtm-head')
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="theme-color" content="#e30613">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1074,8 +1074,8 @@ body.constructor-v2 .order-title {
   }
 
   body.constructor-v2 .mobile-bottom-bar {
-    height: calc(64px + env(safe-area-inset-bottom));
-    padding-bottom: env(safe-area-inset-bottom);
+    height: calc(64px + max(env(safe-area-inset-bottom), var(--telegram-safe-bottom, 0px)));
+    padding-bottom: max(env(safe-area-inset-bottom), var(--telegram-safe-bottom, 0px));
     box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.08);
   }
 
@@ -1089,20 +1089,20 @@ body.constructor-v2 .order-title {
   body.constructor-v2 .panel-right,
   body.constructor-v2 .mobile-panel,
   body.constructor-v2 .mobile-ai-print-panel {
-    bottom: calc(64px + env(safe-area-inset-bottom));
-    max-height: calc(58vh - env(safe-area-inset-bottom));
+    bottom: calc(64px + max(env(safe-area-inset-bottom), var(--telegram-safe-bottom, 0px)));
+    max-height: calc(58vh - max(env(safe-area-inset-bottom), var(--telegram-safe-bottom, 0px)));
   }
 
   body.constructor-v2 .add-menu {
-    bottom: calc(76px + env(safe-area-inset-bottom));
+    bottom: calc(76px + max(env(safe-area-inset-bottom), var(--telegram-safe-bottom, 0px)));
   }
 
   body.constructor-v2 .order-dialog {
-    padding: 14px 12px calc(14px + env(safe-area-inset-bottom));
+    padding: 14px 12px calc(14px + max(env(safe-area-inset-bottom), var(--telegram-safe-bottom, 0px)));
   }
 
   body.constructor-v2 .order-card {
-    max-height: calc(100dvh - 28px - env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 28px - max(env(safe-area-inset-bottom), var(--telegram-safe-bottom, 0px)));
     overflow-y: auto;
   }
 
@@ -1110,7 +1110,9 @@ body.constructor-v2 .order-title {
     display: flex;
   }
 }
+@include('constructor.partials.editor-tools-style')
 </style>
+@include('partials.telegram-mini-app')
 </head>
 <body class="constructor-v2">
 @include('partials.gtm-body')
@@ -1144,9 +1146,9 @@ body.constructor-v2 .order-title {
     </div>
   </div>
   <div class="header-center">
-    <button class="undo-btn" onclick="undo()" title="{{ __('site.constructor_undo') }}">↩</button>
+    <button type="button" id="editorUndo" class="undo-btn" disabled aria-label="{{ __('site.constructor_undo') }}" onclick="undo()" title="{{ __('site.constructor_undo') }}">↩</button>
     <button class="add-btn" onclick="toggleAddMenu()" title="{{ __('site.constructor_add') }}">+</button>
-    <button class="undo-btn" onclick="redo()" title="{{ __('site.constructor_redo') }}">↪</button>
+    <button type="button" id="editorRedo" class="undo-btn" disabled aria-label="{{ __('site.constructor_redo') }}" onclick="redo()" title="{{ __('site.constructor_redo') }}">↪</button>
   </div>
   <div class="header-right">
     <button class="btn btn-ghost" onclick="exportPrintOnly()">{{ __('site.constructor_print_btn') }}</button>
@@ -1319,8 +1321,14 @@ body.constructor-v2 .order-title {
     </div>
 
     <!-- TRANSFORM -->
-    <div class="panel-section">
+    <div class="panel-section" id="transformPanel" style="display:none">
       <div class="panel-label">{{ __('site.constructor_transform') }}</div>
+      <div class="editor-quick-tools">
+        <button type="button" class="btn btn-ghost" onclick="duplicateSelectedLayer()">{{ __('site.constructor_duplicate') }}</button>
+        <button type="button" class="btn btn-ghost" onclick="centerSelectedLayer()">{{ __('site.constructor_center') }}</button>
+        <button type="button" class="btn btn-ghost" onclick="moveSelectedLayer(1)">{{ __('site.constructor_layer_up') }}</button>
+        <button type="button" class="btn btn-ghost" onclick="moveSelectedLayer(-1)">{{ __('site.constructor_layer_down') }}</button>
+      </div>
       <div class="field-group">
         <div class="field-label">{{ __('site.constructor_rotation') }} <span class="field-val" id="rotVal">0</span>°</div>
         <input type="range" id="rotR" min="-180" max="180" value="0" oninput="document.getElementById('rotVal').textContent=this.value;updateTransform('rotation',parseFloat(this.value))">
@@ -1349,7 +1357,7 @@ body.constructor-v2 .order-title {
     </div>
 
     <!-- LAYERS -->
-    <div class="panel-section" style="padding-bottom:0;border-bottom:none">
+    <div class="panel-section" id="layersHeading" style="padding-bottom:0;border-bottom:none">
       <div class="panel-label">{{ __('site.constructor_layers') }} <span style="color:var(--accent);font-weight:600" id="layerCnt">0</span></div>
     </div>
     <div class="layers-list" id="layersList">
@@ -1462,11 +1470,15 @@ const constructorConfig = window.constructorConfig || {};
 const AI_STUDIO_STORAGE_KEY = 'printlab.pendingAiPrint';
 
 // Scale canvas to fit area
+@include('constructor.partials.canvas-coordinates')
 function resizeCanvas() {
   const area = document.getElementById('canvasArea');
-  const size = Math.min(area.clientWidth - 40, area.clientHeight - 40, 600);
-  canvas.width = size;
-  canvas.height = size;
+  const size = Math.max(1, Math.min(area.clientWidth - 40, area.clientHeight - 40, LOGICAL_CANVAS_SIZE));
+  if (legacyDraftCanvasSize === null) legacyDraftCanvasSize = size;
+  if (canvas.width !== LOGICAL_CANVAS_SIZE) canvas.width = LOGICAL_CANVAS_SIZE;
+  if (canvas.height !== LOGICAL_CANVAS_SIZE) canvas.height = LOGICAL_CANVAS_SIZE;
+  canvas.style.width = size + 'px';
+  canvas.style.height = size + 'px';
   positionZoneHint();
   renderAll();
 
@@ -1572,6 +1584,7 @@ function saveCurrentSideDraft() {
   // even if a navigation is queued immediately after.
   const key = constructorDraftKey();
   const payload = {
+    canvasSize: LOGICAL_CANVAS_SIZE,
     layers: serializeLayers(),
     selectedId: selectedId ? String(selectedId) : null,
   };
@@ -1613,7 +1626,7 @@ function scheduleCurrentSideDraftSave() {
 
 function layerFromDraft(raw) {
   const layer = {
-    id: raw.id,
+    id: Number(raw.id),
     type: raw.type,
     name: raw.name,
     x: Number(raw.x),
@@ -1661,7 +1674,7 @@ async function restoreCurrentSideDraft() {
   if (!Array.isArray(draft?.layers) || draft.layers.length === 0) return;
 
   layers = draft.layers.map(layerFromDraft);
-  selectedId = draft.selectedId || layers[layers.length - 1]?.id || null;
+  selectedId = layers.find(layer => layer.id === Number(draft.selectedId))?.id ?? layers[layers.length - 1]?.id ?? null;
   nextId = layers.reduce((max, layer) => {
     const id = Number(layer.id);
     return Number.isFinite(id) ? Math.max(max, id + 1) : max;
@@ -1688,7 +1701,7 @@ async function readConstructorDraft(side = constructorConfig.printArea?.side || 
     } catch (_) {}
   }
 
-  return draft;
+  return normalizeDraftCoordinates(draft);
 }
 
 function hydrateLayerImages(layerList, onLoad = null) {
@@ -2021,10 +2034,13 @@ function positionZoneHint() {
   const pz = getPZ();
   const wrap = document.getElementById('canvasWrap');
   const hint = document.getElementById('zoneHint');
-  hint.style.left = pz.x + 'px';
-  hint.style.top = pz.y + 'px';
-  hint.style.width = pz.w + 'px';
-  hint.style.height = pz.h + 'px';
+  const rect = canvas.getBoundingClientRect();
+  const wrapper = wrap.getBoundingClientRect();
+  const scale = rect.width / canvas.width;
+  hint.style.left = (rect.left - wrapper.left + pz.x * scale) + 'px';
+  hint.style.top = (rect.top - wrapper.top + pz.y * scale) + 'px';
+  hint.style.width = (pz.w * scale) + 'px';
+  hint.style.height = (pz.h * scale) + 'px';
 }
 
 // ============================================================
@@ -2453,6 +2469,7 @@ function loadPendingAiPrint() {
   // Otherwise leave it in storage so the user is taken to the right page next time.
   if (pending.productId && Number(pending.productId) !== Number(constructorConfig.product.id)) return;
   if (pending.variantId && Number(pending.variantId) !== Number(constructorConfig.variant.id)) return;
+  if (pending.side && pending.side !== constructorConfig.printArea.side) return;
 
   sessionStorage.removeItem(AI_STUDIO_STORAGE_KEY);
 
@@ -2587,9 +2604,19 @@ function updateLayersList() {
     const div = document.createElement('div');
     div.className = 'layer-item' + (layer.id === selectedId ? ' selected' : '');
     const icons = { image:'🖼', text:'T', rect:'▭', circle:'○', star:'★' };
-    div.innerHTML = `<span class="layer-icon">${icons[layer.type]||'□'}</span>
-      <span class="layer-name">${layer.name}</span>
-      <button class="layer-del" onclick="deleteLayer(${layer.id},event)">✕</button>`;
+    const icon = document.createElement('span');
+    icon.className = 'layer-icon';
+    icon.textContent = icons[layer.type] || '□';
+    const name = document.createElement('span');
+    name.className = 'layer-name';
+    name.textContent = layer.name || '';
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'layer-del';
+    remove.textContent = '✕';
+    remove.setAttribute('aria-label', @json(__('site.constructor_remove_layer')));
+    remove.addEventListener('click', event => deleteLayer(layer.id, event));
+    div.append(icon, name, remove);
     div.addEventListener('click', () => { selectedId = layer.id; refreshUI(); });
     list.appendChild(div);
   });
@@ -2598,6 +2625,7 @@ function updateLayersList() {
 function updateRightPanel() {
   const sel = layers.find(l => l.id === selectedId);
   const textPanel = document.getElementById('textPanel');
+  document.getElementById('transformPanel').style.display = sel ? 'block' : 'none';
 
   if (!sel) {
     textPanel.style.display='none';
@@ -2629,6 +2657,7 @@ function updateRightPanel() {
 function updateSelectedText() {
   const sel = layers.find(l => l.id === selectedId);
   if (!sel || sel.type !== 'text') return;
+  saveHistory('text:' + sel.id + ':' + (document.activeElement?.id || 'input'));
   sel.text = document.getElementById('textInput').value;
   sel.fontFamily = document.getElementById('fontSel').value;
   sel.fontSize = parseInt(document.getElementById('fontSizeR').value);
@@ -2701,7 +2730,9 @@ function startInlineTextEditing(layer) {
   syncInlineEditorToLayer(layer, editor);
   renderAll();
 
+  let inlineHistorySaved = false;
   editor.addEventListener('input', () => {
+    if (!inlineHistorySaved) { saveHistory(); inlineHistorySaved = true; }
     layer.text = editor.value;
     layer.name = layer.text.substring(0, 14) || @json(__('site.constructor_text'));
     document.getElementById('textInput').value = layer.text;
@@ -2744,6 +2775,7 @@ function syncTxtColor() {
 function toggleBold() {
   const sel = layers.find(l => l.id === selectedId);
   if (!sel || sel.type !== 'text') return;
+  saveHistory();
   sel.bold = !sel.bold;
   document.getElementById('boldBtn').style.fontWeight = sel.bold ? '800' : '400';
   document.getElementById('boldBtn').style.borderColor = sel.bold ? 'var(--accent)' : '';
@@ -2754,6 +2786,8 @@ function toggleBold() {
 function updateTransform(prop, val) {
   const sel = layers.find(l => l.id === selectedId);
   if (!sel) return;
+  if (sel[prop] === val) return;
+  saveHistory('transform:' + sel.id + ':' + prop);
   sel[prop === 'blend' ? 'blend' : prop] = val;
   renderAll();
   scheduleCurrentSideDraftSave();
@@ -2809,7 +2843,7 @@ function getLayerLocalPoint(layer, x, y) {
 function getSelectionHit(layer, x, y) {
   const [lx, ly] = getLayerLocalPoint(layer, x, y);
   const bounds = getSelectionBounds(layer);
-  const hitSize = HANDLE_HIT_SIZE / layer.scale;
+  const hitSize = HANDLE_HIT_SIZE / layer.scale * (canvas.width / Math.max(1, canvas.getBoundingClientRect().width));
 
   const deleteHandle = getDeleteHandlePoint(bounds, layer.scale);
   if (Math.hypot(lx - deleteHandle.x, ly - deleteHandle.y) <= hitSize * 1.1) {
@@ -2902,8 +2936,6 @@ function beginCanvasInteraction(e) {
       return;
     }
 
-    saveHistory();
-
     if (selectionHit?.type === 'resize') {
       const distance = Math.max(1, Math.hypot(x - hit.x, y - hit.y));
       activeInteraction = {
@@ -2941,6 +2973,10 @@ function updateCanvasInteraction(e) {
   if (activeInteraction && selectedId) {
     const sel = layers.find(l => l.id === activeInteraction.id);
     if (!sel) return;
+    if (!activeInteraction.started) {
+      saveHistory();
+      activeInteraction.started = true;
+    }
 
     if (activeInteraction.type === 'move') {
       sel.x = x - activeInteraction.offX;
@@ -2967,7 +3003,7 @@ function updateCanvasInteraction(e) {
 }
 
 function endCanvasInteraction() {
-  const changed = !!activeInteraction;
+  const changed = !!activeInteraction?.started;
   activeInteraction = null;
   canvas.style.cursor = 'default';
   if (changed) scheduleCurrentSideDraftSave();
@@ -2981,35 +3017,53 @@ canvas.addEventListener('dblclick', beginInlineTextEditingFromEvent);
 document.addEventListener('keydown', deleteSelectedLayerFromKeyboard);
 
 // Touch
+let pinchGesture = null;
+function pinchMetrics(touches) {
+  const [a, b] = Array.from(touches);
+  return { distance: Math.max(1, Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY)),
+    angle: Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX) * 180 / Math.PI };
+}
 canvas.addEventListener('touchstart', e => {
   e.preventDefault();
-  beginCanvasInteraction(e);
+  if (e.touches.length === 2) {
+    const layer = layers.find(item => item.id === selectedId);
+    if (!layer) return;
+    endCanvasInteraction();
+    saveHistory();
+    pinchGesture = { id: layer.id, ...pinchMetrics(e.touches), scale: layer.scale, rotation: layer.rotation };
+    return;
+  }
+  if (e.touches.length === 1) beginCanvasInteraction(e);
 }, {passive:false});
 canvas.addEventListener('touchmove', e => {
   e.preventDefault();
-  updateCanvasInteraction(e);
+  if (pinchGesture && e.touches.length === 2) {
+    const layer = layers.find(item => item.id === pinchGesture.id);
+    if (!layer) return;
+    const metrics = pinchMetrics(e.touches);
+    layer.scale = Math.max(MIN_LAYER_SCALE, Math.min(MAX_LAYER_SCALE, pinchGesture.scale * metrics.distance / pinchGesture.distance));
+    const angle = ((metrics.angle - pinchGesture.angle + 540) % 360) - 180;
+    layer.rotation = ((pinchGesture.rotation + angle + 540) % 360) - 180;
+    updateTransformControlsForLayer(layer);
+    renderAll();
+    return;
+  }
+  if (!pinchGesture && e.touches.length === 1) updateCanvasInteraction(e);
 }, {passive:false});
-canvas.addEventListener('touchend', endCanvasInteraction);
+function finishTouchGesture() {
+  if (pinchGesture) {
+    pinchGesture = null;
+    scheduleCurrentSideDraftSave();
+  }
+  endCanvasInteraction();
+}
+canvas.addEventListener('touchend', finishTouchGesture);
+canvas.addEventListener('touchcancel', finishTouchGesture);
 
 // ============================================================
 // HISTORY
 // ============================================================
-function saveHistory() {
-  history.push(JSON.stringify(layers.map(l => {
-    const {img, ...rest} = l;
-    return {...rest, _hasImg: !!img};
-  })));
-  future = [];
-  if (history.length > 30) history.shift();
-}
-
-function undo() {
-  if (!history.length) return;
-  future.push(JSON.stringify(layers.map(l => { const {img,...r}=l; return r; })));
-  // Simple undo — just remove last layer for simplicity
-  showToast(@json(__('site.constructor_undone')));
-}
-function redo() { showToast(@json(__('site.constructor_redone'))); }
+@include('constructor.partials.editor-tools')
 
 // ============================================================
 // ADD MENU
@@ -3544,6 +3598,7 @@ function mobileSwitchTab(tab) {
 
   if (tab === 'layers' || tab === 'props') {
     document.getElementById(tabMap[tab])?.classList.add('active');
+    panelRight.dataset.editorTab = tab;
     panelRight.classList.add('mobile-open');
     if (tab === 'layers') {
       setTimeout(() => {

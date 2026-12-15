@@ -32,8 +32,10 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-RUN groupadd --gid "${GID}" app \
-    && useradd --uid "${UID}" --gid app --create-home --shell /bin/bash app
+RUN if ! getent group "${GID}" >/dev/null; then groupadd --gid "${GID}" app; fi \
+    && useradd --uid "${UID}" --gid "${GID}" --create-home --shell /bin/bash app \
+    && mkdir -p /home/app/.npm /home/app/.composer/cache \
+    && chown -R app:"${GID}" /home/app
 
 USER app
 

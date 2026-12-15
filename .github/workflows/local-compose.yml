@@ -1,0 +1,38 @@
+name: Local Docker smoke
+
+on:
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure local stack
+        run: |
+          cp .env.docker .env
+          echo "LOCAL_UID=$(id -u)" >> "$GITHUB_ENV"
+          echo "LOCAL_GID=$(id -g)" >> "$GITHUB_ENV"
+          docker compose config --quiet
+      - name: Start and seed
+        run: |
+          docker compose up -d --build --wait --wait-timeout 600
+          docker compose exec -T app php artisan db:seed --force
+      - name: Smoke pages
+        run: |
+          for path in /up /ru/mini-app /ru/constructor/v2/classic-t-shirt /ru/ai-studio/classic-t-shirt; do
+            curl --fail --silent --show-error "http://127.0.0.1:8000$path" >/dev/null
+          done
+          docker compose exec -T app php artisan test --filter=TelegramMiniAppTest
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Stop ephemeral stack
+        if: always()
+        run: docker compose down -v

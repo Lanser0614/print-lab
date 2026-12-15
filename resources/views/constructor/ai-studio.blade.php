@@ -1,6 +1,6 @@
 @php
     $productName = $product->localizedName();
-    $constructorUrl = route('constructor.show', ['product' => $product, 'variant' => $variant->id, 'side' => $side]);
+    $constructorUrl = route('constructor.v2', ['product' => $product, 'variant' => $variant->id, 'side' => $side]);
     $studioConfig = [
         'product' => [
             'id' => $product->id,
@@ -33,7 +33,7 @@
 <head>
 @include('partials.gtm-head')
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <title>{{ __('site.ai_studio_title') }} — {{ $productName }}</title>
 <meta name="robots" content="noindex, nofollow">
@@ -317,7 +317,16 @@ body {
     backdrop-filter: blur(10px);
   }
 }
+.studio-variant-slot { cursor: pointer; padding: 4px; }
+.studio-variant-slot:disabled { cursor: default; }
+.studio-variant-slot[aria-pressed="true"] { outline: 2px solid #e50914; outline-offset: 2px; }
+.studio-upload { min-height: 48px; }
+@media (max-width: 640px) {
+  .studio-textarea { font-size: 16px; }
+  .studio-header-actions a { min-height: 44px; }
+}
 </style>
+@include('partials.telegram-mini-app')
 </head>
 <body>
 @include('partials.gtm-body')
@@ -347,9 +356,11 @@ body {
         <textarea
           class="studio-textarea"
           id="aiStudioPrompt"
+          aria-describedby="aiStudioPromptCount"
           maxlength="250"
           placeholder="{{ __('site.ai_studio_prompt_placeholder') }}"
         ></textarea>
+        <span id="aiStudioPromptCount" class="studio-hint">0 / 250</span>
       </div>
 
       <label class="studio-upload" for="aiStudioReference">
@@ -359,7 +370,7 @@ body {
       </label>
 
       <button class="studio-generate" id="aiStudioGenerate" type="button" onclick="handleAiStudioGenerate()">{{ __('site.ai_studio_generate') }}</button>
-      <div class="studio-message" id="aiStudioMessage">{{ __('site.ai_studio_daily_limit_hint') }}</div>
+      <div class="studio-message" id="aiStudioMessage" role="status" aria-live="polite">{{ __('site.ai_studio_daily_limit_hint') }}</div>
       <p class="studio-hint">{{ __('site.ai_studio_subtitle') }}</p>
     </section>
 
@@ -388,10 +399,10 @@ body {
       <div class="studio-variants" id="aiStudioVariants">
         <p class="studio-variants-title">{{ __('site.ai_studio_variants') }}</p>
         <div class="studio-variant-row">
-          <div class="studio-variant-slot"></div>
-          <div class="studio-variant-slot"></div>
-          <div class="studio-variant-slot"></div>
-          <div class="studio-variant-slot"></div>
+          <button type="button" class="studio-variant-slot" disabled aria-pressed="false" aria-label="{{ __('site.ai_studio_preview') }}"></button>
+          <button type="button" class="studio-variant-slot" disabled aria-pressed="false" aria-label="{{ __('site.ai_studio_preview') }}"></button>
+          <button type="button" class="studio-variant-slot" disabled aria-pressed="false" aria-label="{{ __('site.ai_studio_preview') }}"></button>
+          <button type="button" class="studio-variant-slot" disabled aria-pressed="false" aria-label="{{ __('site.ai_studio_preview') }}"></button>
         </div>
       </div>
     </section>
@@ -410,6 +421,11 @@ body {
 <script>
 const AI_STUDIO_STORAGE_KEY = 'printlab.pendingAiPrint';
 let selectedAiStudioPrint = null;
+const aiStudioResults = [];
+const aiStudioPrompt = document.getElementById('aiStudioPrompt');
+aiStudioPrompt.addEventListener('input', () => {
+  document.getElementById('aiStudioPromptCount').textContent = `${aiStudioPrompt.value.length} / 250`;
+});
 
 function showAiStudioMessage(message, type = '') {
   const box = document.getElementById('aiStudioMessage');
@@ -474,7 +490,7 @@ function syncAiStudioMobileCta() {
   mobileBtn.disabled = !ready;
 }
 
-function showAiStudioResult({ dataUrl, imageUrl, generatedPrintId, fileName }) {
+function showAiStudioResult({ dataUrl, imageUrl, generatedPrintId, fileName }, remember = true) {
   selectedAiStudioPrint = {
     dataUrl,
     imageUrl: imageUrl || null,
@@ -485,7 +501,6 @@ function showAiStudioResult({ dataUrl, imageUrl, generatedPrintId, fileName }) {
   const overlay = document.getElementById('aiStudioPrintOverlay');
   const zone = document.getElementById('aiStudioPrintZone');
   const empty = document.getElementById('aiStudioEmptyPrint');
-  const firstSlot = document.querySelector('.studio-variant-slot');
   const openBtn = document.getElementById('aiStudioOpenConstructor');
 
   if (overlay) {
@@ -495,14 +510,28 @@ function showAiStudioResult({ dataUrl, imageUrl, generatedPrintId, fileName }) {
   if (zone) zone.classList.add('has-result');
   if (empty) empty.style.display = 'none';
   if (openBtn) openBtn.classList.remove('is-disabled');
-  if (firstSlot) {
-    firstSlot.classList.add('has-result');
-    firstSlot.innerHTML = `<img src="${dataUrl}" alt="{{ __('site.ai_studio_preview') }}">`;
+  if (remember) {
+    aiStudioResults.unshift(selectedAiStudioPrint);
+    aiStudioResults.splice(4);
   }
+  document.querySelectorAll('.studio-variant-slot').forEach((slot, index) => {
+    const result = aiStudioResults[index];
+    slot.replaceChildren();
+    slot.disabled = !result;
+    slot.classList.toggle('has-result', !!result);
+    slot.setAttribute('aria-pressed', String(!!result && result.dataUrl === dataUrl));
+    slot.onclick = result ? () => showAiStudioResult(result, false) : null;
+    if (result) {
+      const img = document.createElement('img');
+      img.src = result.dataUrl;
+      img.alt = @json(__('site.ai_studio_preview'));
+      slot.appendChild(img);
+    }
+  });
 
   showAiStudioMessage(@json(__('site.ai_studio_success')), 'success');
   syncAiStudioMobileCta();
-  scrollAiStudioPreviewIntoView();
+  if (remember) scrollAiStudioPreviewIntoView();
 }
 
 async function handleAiStudioGenerate() {
@@ -510,6 +539,7 @@ async function handleAiStudioGenerate() {
   const btn = document.getElementById('aiStudioGenerate');
   const prompt = input ? input.value.trim() : '';
 
+  if (btn.disabled) return;
   if (!prompt) {
     showAiStudioMessage(@json(__('site.ai_studio_prompt_required')), 'error');
     return;
@@ -566,7 +596,8 @@ async function handleAiStudioGenerate() {
 function storeAiStudioSelection() {
   if (!selectedAiStudioPrint) return false;
 
-  sessionStorage.setItem(AI_STUDIO_STORAGE_KEY, JSON.stringify({
+  try {
+    sessionStorage.setItem(AI_STUDIO_STORAGE_KEY, JSON.stringify({
     dataUrl: selectedAiStudioPrint.dataUrl,
     imageUrl: selectedAiStudioPrint.imageUrl,
     generatedPrintId: selectedAiStudioPrint.generatedPrintId,
@@ -574,17 +605,22 @@ function storeAiStudioSelection() {
     productId: window.aiStudioConfig.product.id,
     variantId: window.aiStudioConfig.variant.id,
     side: window.aiStudioConfig.printArea.side || 'front',
-  }));
+    }));
+  } catch (_) {
+    showAiStudioMessage(@json(__('site.constructor_draft_quota_warning')), 'error');
+    return false;
+  }
 
   return true;
 }
 
 function openGeneratedPrintInConstructor(event) {
   if (event) event.preventDefault();
-  if (!storeAiStudioSelection()) {
+  if (!selectedAiStudioPrint) {
     showAiStudioMessage(@json(__('site.ai_studio_generate_first')), 'error');
     return;
   }
+  if (!storeAiStudioSelection()) return;
 
   window.location.href = window.aiStudioConfig.routes.constructor;
 }

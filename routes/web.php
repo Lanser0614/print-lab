@@ -12,6 +12,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ConstructorController;
 use App\Http\Controllers\OrderRequestController;
 use App\Http\Controllers\Auth\TelegramLoginController;
+use App\Http\Controllers\Auth\TelegramMiniAppController;
 use App\Http\Controllers\Admin\DesignDownloadController;
 use App\Http\Controllers\Auth\TelegramWebhookController;
 
@@ -62,6 +63,10 @@ Route::prefix('{locale}')
         Route::get('/constructor/{product:slug}', [ConstructorController::class, 'show'])->name('constructor.show');
         Route::post('/order-requests', [OrderRequestController::class, 'store'])->name('order-requests.store');
         Route::get('/order-request/success', [OrderRequestController::class, 'success'])->name('order-requests.success');
+
+        Route::get('/mini-app', [TelegramMiniAppController::class, 'show'])->name('mini-app.show');
+        Route::post('/auth/telegram/mini-app', [TelegramMiniAppController::class, 'login'])
+            ->middleware('throttle:20,1')->name('auth.telegram.mini-app');
 
         Route::get('/login', [TelegramLoginController::class, 'show'])->name('login');
         Route::post('/auth/telegram/start', [TelegramLoginController::class, 'start'])

@@ -23,7 +23,7 @@ class AiPrintStudioPageTest extends TestCase
             ->assertSee('window.aiStudioConfig', false)
             ->assertSee($product->localizedName(), false)
             ->assertSee('/api/generated-prints', false)
-            ->assertSee(route('constructor.show', ['product' => $product, 'variant' => $product->variants->first()->id]), false);
+            ->assertSee(route('constructor.v2', ['product' => $product, 'variant' => $product->variants->first()->id]), false);
     }
 
     public function test_ai_print_studio_page_renders_chat_and_preview_ui(): void
