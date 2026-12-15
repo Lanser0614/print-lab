@@ -55,6 +55,7 @@ return [
         'bot_token' => env('TELEGRAM_BOT_TOKEN'),
         'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
         'mini_app_enabled' => (bool) env('TELEGRAM_MINI_APP_ENABLED', false),
+        'mini_app_dev_mode' => (bool) env('TELEGRAM_MINI_APP_DEV_MODE', true),
         'mini_app_auth_ttl' => (int) env('TELEGRAM_MINI_APP_AUTH_TTL', 300),
         'login_token_ttl' => (int) env('TELEGRAM_LOGIN_TOKEN_TTL', 300),
         'merchant_channel_id' => env('TELEGRAM_MERCHANT_CHANNEL_ID'),

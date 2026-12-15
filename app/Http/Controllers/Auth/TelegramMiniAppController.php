@@ -13,11 +13,42 @@ use Illuminate\Support\Facades\Auth;
 
 class TelegramMiniAppController extends Controller
 {
-    public function show(): Response
+    public function show(Request $request): Response
     {
         abort_unless(config('services.telegram.mini_app_enabled'), 404);
 
-        return response()->view('auth.mini-app')->header('Cache-Control', 'no-store, private');
+        return response()->view('auth.mini-app', [
+            'localDemo' => $this->localDemoAllowed($request),
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    private function localDemoAllowed(Request $request): bool
+    {
+        return app()->environment('local')
+            && config('services.telegram.mini_app_enabled')
+            && config('services.telegram.mini_app_dev_mode')
+            && config('services.telegram.driver') === 'fake'
+            && in_array($request->getHost(), ['localhost', '127.0.0.1', '[::1]', '::1'], true);
+    }
+
+    public function demo(Request $request): JsonResponse
+    {
+        abort_unless($this->localDemoAllowed($request), 404);
+
+        // Isolated local customer, never a real Telegram identity or administrator.
+        $user = User::query()->firstOrCreate(
+            ['email' => 'miniapp-demo@printlab.test'],
+            ['name' => 'PrintLab Demo', 'locale' => app()->getLocale()],
+        );
+
+        abort_if($user->telegram_id !== null || $user->password !== null
+            || in_array(strtolower((string) $user->email), config('filament-admin.emails', []), true), 403);
+
+        Auth::login($user);
+        $request->session()->regenerate();
+
+        return response()->json(['redirect_to' => route('home')])
+            ->header('Cache-Control', 'no-store, private');
     }
 
     public function login(Request $request, MiniAppInitData $validator, AttachGuestOrderRequestsUseCase $attach): JsonResponse
@@ -54,7 +85,7 @@ class TelegramMiniAppController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return response()->json(['redirect_to' => route('catalog.index')])
+        return response()->json(['redirect_to' => route('home')])
             ->header('Cache-Control', 'no-store, private');
     }
 }
