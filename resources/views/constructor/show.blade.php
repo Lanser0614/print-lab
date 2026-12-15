@@ -58,7 +58,7 @@
 <head>
 @include('partials.gtm-head')
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <title>{{ __('site.seo_constructor_title', ['product' => $productName]) }}</title>
 <meta name="description" content="{{ __('site.seo_constructor_description', ['product' => $productName]) }}">
@@ -548,6 +548,7 @@ input[type=color] { width: 36px; height: 30px; border-radius: 6px; border: 1px s
 }
 @include('constructor.partials.editor-tools-style')
 </style>
+@include('partials.telegram-mini-app')
 </head>
 <body>
 @include('partials.gtm-body')
@@ -836,11 +837,15 @@ const ctx = canvas.getContext('2d');
 const constructorConfig = window.constructorConfig || {};
 
 // Scale canvas to fit area
+@include('constructor.partials.canvas-coordinates')
 function resizeCanvas() {
   const area = document.getElementById('canvasArea');
-  const size = Math.min(area.clientWidth - 40, area.clientHeight - 40, 600);
-  canvas.width = size;
-  canvas.height = size;
+  const size = Math.max(1, Math.min(area.clientWidth - 40, area.clientHeight - 40, LOGICAL_CANVAS_SIZE));
+  if (legacyDraftCanvasSize === null) legacyDraftCanvasSize = size;
+  if (canvas.width !== LOGICAL_CANVAS_SIZE) canvas.width = LOGICAL_CANVAS_SIZE;
+  if (canvas.height !== LOGICAL_CANVAS_SIZE) canvas.height = LOGICAL_CANVAS_SIZE;
+  canvas.style.width = size + 'px';
+  canvas.style.height = size + 'px';
   positionZoneHint();
   renderAll();
 }
@@ -930,6 +935,7 @@ let pendingSavePromise = Promise.resolve();
 function saveCurrentSideDraft() {
   const key = constructorDraftKey();
   const payload = {
+    canvasSize: LOGICAL_CANVAS_SIZE,
     layers: serializeLayers(),
     selectedId: selectedId ? String(selectedId) : null,
   };
@@ -1041,7 +1047,7 @@ async function readConstructorDraft(side = constructorConfig.printArea?.side || 
     } catch (_) {}
   }
 
-  return draft;
+  return normalizeDraftCoordinates(draft);
 }
 
 function hydrateLayerImages(layerList, onLoad = null) {
@@ -1373,10 +1379,13 @@ function positionZoneHint() {
   const pz = getPZ();
   const wrap = document.getElementById('canvasWrap');
   const hint = document.getElementById('zoneHint');
-  hint.style.left = pz.x + 'px';
-  hint.style.top = pz.y + 'px';
-  hint.style.width = pz.w + 'px';
-  hint.style.height = pz.h + 'px';
+  const rect = canvas.getBoundingClientRect();
+  const wrapper = wrap.getBoundingClientRect();
+  const scale = rect.width / canvas.width;
+  hint.style.left = (rect.left - wrapper.left + pz.x * scale) + 'px';
+  hint.style.top = (rect.top - wrapper.top + pz.y * scale) + 'px';
+  hint.style.width = (pz.w * scale) + 'px';
+  hint.style.height = (pz.h * scale) + 'px';
 }
 
 // ============================================================
@@ -1782,7 +1791,7 @@ function getLayerLocalPoint(layer, x, y) {
 function getSelectionHit(layer, x, y) {
   const [lx, ly] = getLayerLocalPoint(layer, x, y);
   const bounds = getSelectionBounds(layer);
-  const hitSize = HANDLE_HIT_SIZE / layer.scale;
+  const hitSize = HANDLE_HIT_SIZE / layer.scale * (canvas.width / Math.max(1, canvas.getBoundingClientRect().width));
 
   const rotateX = bounds.bx + bounds.bw / 2;
   const rotateY = bounds.by - (ROTATE_HANDLE_OFFSET / layer.scale);
@@ -1940,16 +1949,48 @@ canvas.addEventListener('mouseup', endCanvasInteraction);
 canvas.addEventListener('mouseleave', endCanvasInteraction);
 
 // Touch
+let pinchGesture = null;
+function pinchMetrics(touches) {
+  const [a, b] = Array.from(touches);
+  return { distance: Math.max(1, Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY)),
+    angle: Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX) * 180 / Math.PI };
+}
 canvas.addEventListener('touchstart', e => {
   e.preventDefault();
-  beginCanvasInteraction(e);
+  if (e.touches.length === 2) {
+    const layer = layers.find(item => item.id === selectedId);
+    if (!layer) return;
+    endCanvasInteraction();
+    saveHistory();
+    pinchGesture = { id: layer.id, ...pinchMetrics(e.touches), scale: layer.scale, rotation: layer.rotation };
+    return;
+  }
+  if (e.touches.length === 1) beginCanvasInteraction(e);
 }, {passive:false});
 canvas.addEventListener('touchmove', e => {
   e.preventDefault();
-  updateCanvasInteraction(e);
+  if (pinchGesture && e.touches.length === 2) {
+    const layer = layers.find(item => item.id === pinchGesture.id);
+    if (!layer) return;
+    const metrics = pinchMetrics(e.touches);
+    layer.scale = Math.max(MIN_LAYER_SCALE, Math.min(MAX_LAYER_SCALE, pinchGesture.scale * metrics.distance / pinchGesture.distance));
+    const angle = ((metrics.angle - pinchGesture.angle + 540) % 360) - 180;
+    layer.rotation = ((pinchGesture.rotation + angle + 540) % 360) - 180;
+    updateTransformControlsForLayer(layer);
+    renderAll();
+    return;
+  }
+  if (!pinchGesture && e.touches.length === 1) updateCanvasInteraction(e);
 }, {passive:false});
-canvas.addEventListener('touchend', endCanvasInteraction);
-canvas.addEventListener('touchcancel', endCanvasInteraction);
+function finishTouchGesture() {
+  if (pinchGesture) {
+    pinchGesture = null;
+    scheduleCurrentSideDraftSave();
+  }
+  endCanvasInteraction();
+}
+canvas.addEventListener('touchend', finishTouchGesture);
+canvas.addEventListener('touchcancel', finishTouchGesture);
 
 // ============================================================
 // HISTORY

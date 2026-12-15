@@ -59,7 +59,7 @@
 <head>
 @include('partials.gtm-head')
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="theme-color" content="#e30613">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1074,8 +1074,8 @@ body.constructor-v2 .order-title {
   }
 
   body.constructor-v2 .mobile-bottom-bar {
-    height: calc(64px + env(safe-area-inset-bottom));
-    padding-bottom: env(safe-area-inset-bottom);
+    height: calc(64px + max(env(safe-area-inset-bottom), var(--telegram-safe-bottom, 0px)));
+    padding-bottom: max(env(safe-area-inset-bottom), var(--telegram-safe-bottom, 0px));
     box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.08);
   }
 
@@ -1089,20 +1089,20 @@ body.constructor-v2 .order-title {
   body.constructor-v2 .panel-right,
   body.constructor-v2 .mobile-panel,
   body.constructor-v2 .mobile-ai-print-panel {
-    bottom: calc(64px + env(safe-area-inset-bottom));
-    max-height: calc(58vh - env(safe-area-inset-bottom));
+    bottom: calc(64px + max(env(safe-area-inset-bottom), var(--telegram-safe-bottom, 0px)));
+    max-height: calc(58vh - max(env(safe-area-inset-bottom), var(--telegram-safe-bottom, 0px)));
   }
 
   body.constructor-v2 .add-menu {
-    bottom: calc(76px + env(safe-area-inset-bottom));
+    bottom: calc(76px + max(env(safe-area-inset-bottom), var(--telegram-safe-bottom, 0px)));
   }
 
   body.constructor-v2 .order-dialog {
-    padding: 14px 12px calc(14px + env(safe-area-inset-bottom));
+    padding: 14px 12px calc(14px + max(env(safe-area-inset-bottom), var(--telegram-safe-bottom, 0px)));
   }
 
   body.constructor-v2 .order-card {
-    max-height: calc(100dvh - 28px - env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 28px - max(env(safe-area-inset-bottom), var(--telegram-safe-bottom, 0px)));
     overflow-y: auto;
   }
 
@@ -1112,6 +1112,7 @@ body.constructor-v2 .order-title {
 }
 @include('constructor.partials.editor-tools-style')
 </style>
+@include('partials.telegram-mini-app')
 </head>
 <body class="constructor-v2">
 @include('partials.gtm-body')
@@ -1469,11 +1470,15 @@ const constructorConfig = window.constructorConfig || {};
 const AI_STUDIO_STORAGE_KEY = 'printlab.pendingAiPrint';
 
 // Scale canvas to fit area
+@include('constructor.partials.canvas-coordinates')
 function resizeCanvas() {
   const area = document.getElementById('canvasArea');
-  const size = Math.min(area.clientWidth - 40, area.clientHeight - 40, 600);
-  canvas.width = size;
-  canvas.height = size;
+  const size = Math.max(1, Math.min(area.clientWidth - 40, area.clientHeight - 40, LOGICAL_CANVAS_SIZE));
+  if (legacyDraftCanvasSize === null) legacyDraftCanvasSize = size;
+  if (canvas.width !== LOGICAL_CANVAS_SIZE) canvas.width = LOGICAL_CANVAS_SIZE;
+  if (canvas.height !== LOGICAL_CANVAS_SIZE) canvas.height = LOGICAL_CANVAS_SIZE;
+  canvas.style.width = size + 'px';
+  canvas.style.height = size + 'px';
   positionZoneHint();
   renderAll();
 
@@ -1579,6 +1584,7 @@ function saveCurrentSideDraft() {
   // even if a navigation is queued immediately after.
   const key = constructorDraftKey();
   const payload = {
+    canvasSize: LOGICAL_CANVAS_SIZE,
     layers: serializeLayers(),
     selectedId: selectedId ? String(selectedId) : null,
   };
@@ -1695,7 +1701,7 @@ async function readConstructorDraft(side = constructorConfig.printArea?.side || 
     } catch (_) {}
   }
 
-  return draft;
+  return normalizeDraftCoordinates(draft);
 }
 
 function hydrateLayerImages(layerList, onLoad = null) {
@@ -2028,10 +2034,13 @@ function positionZoneHint() {
   const pz = getPZ();
   const wrap = document.getElementById('canvasWrap');
   const hint = document.getElementById('zoneHint');
-  hint.style.left = pz.x + 'px';
-  hint.style.top = pz.y + 'px';
-  hint.style.width = pz.w + 'px';
-  hint.style.height = pz.h + 'px';
+  const rect = canvas.getBoundingClientRect();
+  const wrapper = wrap.getBoundingClientRect();
+  const scale = rect.width / canvas.width;
+  hint.style.left = (rect.left - wrapper.left + pz.x * scale) + 'px';
+  hint.style.top = (rect.top - wrapper.top + pz.y * scale) + 'px';
+  hint.style.width = (pz.w * scale) + 'px';
+  hint.style.height = (pz.h * scale) + 'px';
 }
 
 // ============================================================
@@ -2834,7 +2843,7 @@ function getLayerLocalPoint(layer, x, y) {
 function getSelectionHit(layer, x, y) {
   const [lx, ly] = getLayerLocalPoint(layer, x, y);
   const bounds = getSelectionBounds(layer);
-  const hitSize = HANDLE_HIT_SIZE / layer.scale;
+  const hitSize = HANDLE_HIT_SIZE / layer.scale * (canvas.width / Math.max(1, canvas.getBoundingClientRect().width));
 
   const deleteHandle = getDeleteHandlePoint(bounds, layer.scale);
   if (Math.hypot(lx - deleteHandle.x, ly - deleteHandle.y) <= hitSize * 1.1) {
@@ -3008,16 +3017,48 @@ canvas.addEventListener('dblclick', beginInlineTextEditingFromEvent);
 document.addEventListener('keydown', deleteSelectedLayerFromKeyboard);
 
 // Touch
+let pinchGesture = null;
+function pinchMetrics(touches) {
+  const [a, b] = Array.from(touches);
+  return { distance: Math.max(1, Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY)),
+    angle: Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX) * 180 / Math.PI };
+}
 canvas.addEventListener('touchstart', e => {
   e.preventDefault();
-  beginCanvasInteraction(e);
+  if (e.touches.length === 2) {
+    const layer = layers.find(item => item.id === selectedId);
+    if (!layer) return;
+    endCanvasInteraction();
+    saveHistory();
+    pinchGesture = { id: layer.id, ...pinchMetrics(e.touches), scale: layer.scale, rotation: layer.rotation };
+    return;
+  }
+  if (e.touches.length === 1) beginCanvasInteraction(e);
 }, {passive:false});
 canvas.addEventListener('touchmove', e => {
   e.preventDefault();
-  updateCanvasInteraction(e);
+  if (pinchGesture && e.touches.length === 2) {
+    const layer = layers.find(item => item.id === pinchGesture.id);
+    if (!layer) return;
+    const metrics = pinchMetrics(e.touches);
+    layer.scale = Math.max(MIN_LAYER_SCALE, Math.min(MAX_LAYER_SCALE, pinchGesture.scale * metrics.distance / pinchGesture.distance));
+    const angle = ((metrics.angle - pinchGesture.angle + 540) % 360) - 180;
+    layer.rotation = ((pinchGesture.rotation + angle + 540) % 360) - 180;
+    updateTransformControlsForLayer(layer);
+    renderAll();
+    return;
+  }
+  if (!pinchGesture && e.touches.length === 1) updateCanvasInteraction(e);
 }, {passive:false});
-canvas.addEventListener('touchend', endCanvasInteraction);
-canvas.addEventListener('touchcancel', endCanvasInteraction);
+function finishTouchGesture() {
+  if (pinchGesture) {
+    pinchGesture = null;
+    scheduleCurrentSideDraftSave();
+  }
+  endCanvasInteraction();
+}
+canvas.addEventListener('touchend', finishTouchGesture);
+canvas.addEventListener('touchcancel', finishTouchGesture);
 
 // ============================================================
 // HISTORY

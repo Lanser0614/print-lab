@@ -24,17 +24,21 @@ PrintLab — Laravel 12 + Filament приложение для продажи т
 
 ## Быстрый старт в Docker
 
-Поднять Laravel, Vite, MySQL и Redis:
+Поднять Laravel, MySQL и Redis (frontend собирается при старте):
 
 ```bash
-docker compose up -d --build
+cp -n .env.docker .env
+LOCAL_UID=$(id -u) LOCAL_GID=$(id -g) docker compose up -d --build
+docker compose logs -f app
 ```
 
-Подготовить базу и seed data:
+После готовности `/up` один раз заполнить локальную БД демо-данными:
 
 ```bash
-docker compose exec app php artisan migrate:fresh --seed
+docker compose exec app php artisan db:seed
 ```
+
+Не используйте `migrate:fresh` для существующей базы: команда удаляет данные. Подробнее: [локальная проверка Mini App](docs/local-mini-app.md).
 
 Админ-пользователь из seed:
 
@@ -46,7 +50,9 @@ password
 Локальные URL:
 
 - Laravel: `http://localhost:8000`
-- Vite: `http://localhost:5173`
+- Mini App: `http://localhost:8000/ru/mini-app`
+- AI Studio: `http://localhost:8000/ru/ai-studio/classic-t-shirt`
+- Конструктор V2: `http://localhost:8000/ru/constructor/v2/classic-t-shirt`
 - Filament admin: `http://localhost:8000/admin`
 - RU главная: `http://localhost:8000/ru`
 - UZ главная: `http://localhost:8000/uz`
@@ -104,8 +110,7 @@ docker compose exec app php artisan migrate:fresh --seed
 Frontend:
 
 ```bash
-npm run dev
-npm run build
+docker compose exec app npm run build
 ```
 
 Composer scripts для локального запуска без Docker:
