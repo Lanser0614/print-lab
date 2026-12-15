@@ -1,6 +1,6 @@
 @php
     $productName = $product->localizedName();
-    $miniApp = request()->boolean('mini_app') && config('services.telegram.mini_app_enabled');
+    $miniApp = config('services.telegram.mini_app_enabled') && (request()->routeIs('mini-app.editor') || request()->boolean('mini_app'));
     $miniAppBack = $miniApp ? route('mini-app.show', ['screen' => 'studio'], false) : route('home');
     $constructorConfig = [
         'product' => [
@@ -43,7 +43,7 @@
             'unit' => 'ratio',
         ]])->all(),
         'routes' => [
-            'constructor' => route('constructor.v2', ['product' => $product] + ($miniApp ? ['mini_app' => 1] : [])),
+            'constructor' => $miniApp ? route('mini-app.editor', ['product' => $product], false) : route('constructor.v2', ['product' => $product]),
             'generatePrint' => url('/api/generated-prints'),
             'storeOrderRequest' => route('order-requests.store'),
             'success' => $miniApp ? route('mini-app.show', ['screen' => 'orders'], false) : route('home'),
@@ -537,7 +537,7 @@ input[type=color] { width: 36px; height: 30px; border-radius: 6px; border: 1px s
 .mobile-panel      { display: none; }
 .mobile-ai-print-panel { display: none; }
 
-@media (max-width: 768px) {
+@media {{ $miniApp ? 'all' : '(max-width: 768px)' }} {
   body { height: 100dvh; }
 
   /* Site header — hide nav to save space */
@@ -1013,7 +1013,7 @@ body.constructor-v2 .order-title {
   font-weight: 900;
 }
 
-@media (max-width: 980px) {
+@media {{ $miniApp ? 'all' : '(max-width: 980px)' }} {
   body.constructor-v2 .header {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
@@ -1037,7 +1037,7 @@ body.constructor-v2 .order-title {
   }
 }
 
-@media (max-width: 768px) {
+@media {{ $miniApp ? 'all' : '(max-width: 768px)' }} {
   body.constructor-v2 .header {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1113,6 +1113,27 @@ body.constructor-v2 .order-title {
   }
 }
 @include('constructor.partials.editor-tools-style')
+@if ($miniApp)
+body.constructor-mini-app {
+  max-width: 560px;
+  width: 100%;
+  margin-inline: auto;
+  height: 100dvh;
+}
+body.constructor-mini-app .panel-left { display: none; }
+body.constructor-mini-app .header-right, body.constructor-mini-app .add-btn { display: none; }
+body.constructor-mini-app .panel-right, body.constructor-mini-app .mobile-panel {
+  left: 50%; right: auto; transform: translateX(-50%);
+  width: min(100%, 560px);
+  border-left: 0;
+}
+body.constructor-mini-app .panel-right.mobile-open, body.constructor-mini-app .mobile-panel.mobile-open { animation: none; }
+body.constructor-mini-app .constructor-logo {
+  font-size: 24px; transform: none; width: 42px; margin: 0;
+}
+body.constructor-mini-app .order-dialog { left: 50%; right: auto; transform: translateX(-50%); width: min(100%, 560px); }
+body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px); }
+@endif
 </style>
 @include('partials.telegram-mini-app')
 </head>
@@ -1233,7 +1254,7 @@ body.constructor-v2 .order-title {
           <span id="aiReferencePreviewText">{{ __('site.constructor_ai_reference_loaded') }}</span>
         </div>
         <button class="btn btn-primary ai-generate-btn" id="aiGenerateBtn" type="button" onclick="handleAiGenerate()" disabled>{{ __('site.constructor_ai_generate') }}</button>
-        <a class="btn btn-ghost ai-studio-link" href="{{ route('ai-studio.show', ['product' => $product, 'variant' => $variant->id, 'side' => $side]) }}">{{ __('site.ai_studio_short_link') }}</a>
+        <a class="btn btn-ghost ai-studio-link" href="{{ route($miniApp ? 'mini-app.ai-studio' : 'ai-studio.show', ['product' => $product, 'variant' => $variant->id, 'side' => $side], !$miniApp) }}">{{ __('site.ai_studio_short_link') }}</a>
         <div class="external-ai-panel">
           <div class="external-ai-title">{{ __('site.constructor_external_ai_title') }}</div>
           <div class="ai-print-message" id="externalAiMessage">{{ __('site.constructor_external_ai_hint') }}</div>
@@ -3569,7 +3590,7 @@ function mobileSyncAiPanel(open) {
   const mobileMount = document.getElementById('mobileAiPrintMount');
   if (!panel || !desktopMount || !mobileMount) return;
 
-  if (open && window.innerWidth <= 768) {
+  if (open && ( @json($miniApp) || window.innerWidth <= 768)) {
     mobileMount.appendChild(panel);
   } else {
     desktopMount.appendChild(panel);
@@ -3621,7 +3642,7 @@ function mobileSwitchTab(tab) {
 
 // Close mobile panels when user taps on the canvas
 canvas.addEventListener('touchend', () => {
-  if (window.innerWidth > 768) return;
+  if (!@json($miniApp) && window.innerWidth > 768) return;
   document.querySelector('.panel-right')?.classList.remove('mobile-open');
   document.getElementById('mobileVariantsPanel')?.classList.remove('mobile-open');
   document.getElementById('mobileAiPrintPanel')?.classList.remove('mobile-open');

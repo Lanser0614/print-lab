@@ -100,14 +100,14 @@
                         @php
                             $variant = $product->variants->first();
                             $side = $variant->printAreas->contains('side', 'front') ? 'front' : $variant->printAreas->first()->side;
-                            $params = ['product' => $product, 'variant' => $variant->id, 'side' => $side, 'mini_app' => 1];
+                            $params = ['product' => $product, 'variant' => $variant->id, 'side' => $side];
                         @endphp
                         <article class="mini-card">
                             <img loading="lazy" src="{{ $variant->mockup_front_url }}" alt="{{ $product->localizedName() }}">
                             <strong>{{ $product->localizedName() }}</strong>
                             <span class="mini-price">{{ number_format($product->base_price + $variant->price_modifier, 0, '.', ' ') }} UZS</span>
-                            <a class="mini-btn" href="{{ route('constructor.v2', $params, false) }}">{{ __('site.mini_create') }}</a>
-                            <a class="mini-btn secondary" href="{{ route('ai-studio.show', $params, false) }}">AI Studio</a>
+                            <a class="mini-btn" href="{{ route('mini-app.editor', $params, false) }}">{{ __('site.mini_create') }}</a>
+                            <a class="mini-btn secondary" href="{{ route('mini-app.ai-studio', $params, false) }}">AI Studio</a>
                         </article>
                     @empty
                         <p class="mini-muted">{{ __('site.mini_no_products') }}</p>

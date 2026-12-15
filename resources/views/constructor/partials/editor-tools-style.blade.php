@@ -5,7 +5,7 @@
 .editor-quick-tools button { min-height: 40px; white-space: normal; overflow-wrap: anywhere; }
 .layer-item .layer-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .layer-del { min-width: 32px; min-height: 32px; }
-@media (max-width: 768px) {
+@media {{ ($miniApp ?? false) ? 'all' : '(max-width: 768px)' }} {
   .header .undo-btn { min-width: 40px; min-height: 40px; }
   .panel-right input[type="range"] { min-height: 36px; }
   .panel-right input[type="text"], .panel-right select, .mobile-panel select { font-size: 16px; min-height: 44px; }

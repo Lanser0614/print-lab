@@ -1,8 +1,8 @@
 @php
     $productName = $product->localizedName();
-    $miniApp = request()->boolean('mini_app') && config('services.telegram.mini_app_enabled');
+    $miniApp = config('services.telegram.mini_app_enabled') && (request()->routeIs('mini-app.ai-studio') || request()->boolean('mini_app'));
     $miniAppBack = $miniApp ? route('mini-app.show', ['screen' => 'studio'], false) : route('home');
-    $constructorUrl = route('constructor.v2', ['product' => $product, 'variant' => $variant->id, 'side' => $side] + ($miniApp ? ['mini_app' => 1] : []));
+    $constructorUrl = route($miniApp ? 'mini-app.editor' : 'constructor.v2', ['product' => $product, 'variant' => $variant->id, 'side' => $side], !$miniApp);
     $studioConfig = [
         'product' => [
             'id' => $product->id,
@@ -271,7 +271,7 @@ body {
   opacity: 0.55;
   cursor: not-allowed;
 }
-@media (max-width: 900px) {
+@media {{ $miniApp ? 'all' : '(max-width: 900px)' }} {
   .studio-header { height: auto; padding: 14px; align-items: flex-start; flex-wrap: wrap; }
   .studio-brand { font-size: 18px; min-height: 38px; }
   .studio-header-actions { width: 100%; }
@@ -281,7 +281,7 @@ body {
   .studio-preview-panel { min-height: auto; }
   .studio-preview { min-height: 360px; }
 }
-@media (max-width: 640px) {
+@media {{ $miniApp ? 'all' : '(max-width: 640px)' }} {
   .studio-main {
     padding: 10px;
     gap: 12px;
@@ -323,14 +323,19 @@ body {
 .studio-variant-slot:disabled { cursor: default; }
 .studio-variant-slot[aria-pressed="true"] { outline: 2px solid #e50914; outline-offset: 2px; }
 .studio-upload { min-height: 48px; }
-@media (max-width: 640px) {
+@media {{ $miniApp ? 'all' : '(max-width: 640px)' }} {
   .studio-textarea { font-size: 16px; }
   .studio-header-actions a { min-height: 44px; }
 }
+@if ($miniApp)
+body { width: min(100%, 560px); margin-inline: auto; min-height: 100dvh; }
+.studio-shell { min-height: 100dvh; }
+.studio-mobile-cta.is-visible { padding-bottom: calc(10px + max(env(safe-area-inset-bottom), var(--telegram-safe-bottom, 0px))); }
+@endif
 </style>
 @include('partials.telegram-mini-app')
 </head>
-<body>
+<body @if($miniApp) class="studio-mini-app" @endif>
 @include('partials.gtm-body')
 <div class="studio-shell">
   <header class="studio-header">
@@ -469,7 +474,7 @@ async function imageUrlToDataUrl(imageUrl) {
 }
 
 function scrollAiStudioPreviewIntoView() {
-  if (!window.matchMedia('(max-width: 640px)').matches) return;
+  if (!@json($miniApp) && !window.matchMedia('(max-width: 640px)').matches) return;
 
   requestAnimationFrame(() => {
     document.getElementById('aiStudioPreview')?.scrollIntoView({

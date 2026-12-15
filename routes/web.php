@@ -71,6 +71,8 @@ Route::prefix('{locale}')
         Route::get('/order-request/success', [OrderRequestController::class, 'success'])->name('order-requests.success');
 
         Route::get('/mini-app', [TelegramMiniAppController::class, 'show'])->name('mini-app.show');
+        Route::get('/mini-app/studio/{product:slug}', [ConstructorController::class, 'miniAppEditor'])->name('mini-app.editor');
+        Route::get('/mini-app/ai-studio/{product:slug}', [ConstructorController::class, 'miniAppAiStudio'])->name('mini-app.ai-studio');
         Route::post('/auth/telegram/mini-app', [TelegramMiniAppController::class, 'login'])
             ->middleware('throttle:20,1')->name('auth.telegram.mini-app');
 
