@@ -14,7 +14,8 @@ docker compose logs -f app
 Once app is healthy, seed once: `docker compose exec app php artisan db:seed`.
 An existing .env is never replaced. For an existing checkout, manually set CONSTRUCTOR_V2_ENABLED=true, REDESIGN_V2_ENABLED=true, TELEGRAM_MINI_APP_ENABLED=true and AI_IMAGE_DRIVER=fake. Run `docker compose restart app` after configuration edits. APP_KEY is only generated if blank. The stack never drops databases or runs demo seeders automatically.
 
-- http://localhost:8000/ru/mini-app (browser fallback)
+- http://localhost:8000/app (automatic local demo login, same shortcut as Watch Ticket)
+- http://localhost:8000/ru/mini-app (localized entry)
 - http://localhost:8000/ru/constructor/v2/classic-t-shirt
 - http://localhost:8000/ru/ai-studio/classic-t-shirt
 - http://localhost:8000/admin (admin@printlab.test / password after explicit demo seed)
@@ -22,7 +23,7 @@ An existing .env is never replaced. For an existing checkout, manually set CONST
 - Optional database UI: `docker compose --profile tools up -d adminer`, http://localhost:8081; system MySQL, server mysql, database/user/password printlab.
 
 Frontend assets are served by Laravel; after frontend edits run `docker compose exec app npm run build`. No Vite dev-server or public/hot is required. Stop with `docker compose down` (keeps volumes).
-Use separate dev database/credentials; never expose Adminer, MySQL, Redis, or the debug app publicly. For real Telegram testing, use a private HTTPS staging environment or a protected HTTPS tunnel to app port, APP_DEBUG=false, non-demo admin credentials, and a dedicated test bot. Configure the test bot's Main Mini App or menu button URL in BotFather as https://YOUR-HTTPS-HOST/ru/mini-app. Set APP_URL to that HTTPS origin, TELEGRAM_BOT_TOKEN to the test bot token, TELEGRAM_MINI_APP_ENABLED=true; keep secrets out of Git. Restart the app. Browser fallback works without a bot token, but server auth never bypasses signature validation. Existing browser login is unchanged. No production BotFather changes were made.
+Use separate dev database/credentials; never expose Adminer, MySQL, Redis, or the debug app publicly. For real Telegram testing, use a private HTTPS staging environment or a protected HTTPS tunnel to app port, APP_DEBUG=false, non-demo admin credentials, and a dedicated test bot. Configure the test bot's Main Mini App or menu button URL in BotFather as https://YOUR-HTTPS-HOST/ru/mini-app. Set APP_URL to that HTTPS origin, TELEGRAM_BOT_TOKEN to the test bot token, TELEGRAM_MINI_APP_ENABLED=true; keep secrets out of Git. Restart the app. Local browser demo automatically signs in a dedicated customer (miniapp-demo@printlab.test) without Telegram, only when APP_ENV=local, TELEGRAM_MINI_APP_DEV_MODE=true (enabled in .env.docker; add explicitly to an existing .env), TELEGRAM_AUTH_DRIVER=fake and hostname is loopback. It uses real local MySQL, unlike Watch Ticket's in-memory browser demo. Use a separate browser profile for Filament because login changes the shared Laravel session. For any HTTPS tunnel set TELEGRAM_MINI_APP_DEV_MODE=false, and use a real test bot. External hosts and production require signed Telegram initData for Mini App login. Existing browser login is unchanged. No production BotFather changes were made.
 
 ## Checks
 ```sh

@@ -25,11 +25,13 @@
 </main>
 <script>
 const app = window.Telegram?.WebApp;
+const localDemo = @json($localDemo) && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
 const status = document.getElementById('miniAppStatus');
 const retry = document.getElementById('miniAppRetry');
 const browser = document.getElementById('miniAppBrowser');
 async function loginMiniApp() {
-    if (!app?.initData) {
+    const useDemo = !app?.initData && localDemo;
+    if (!app?.initData && !useDemo) {
         status.textContent = @json(__('site.mini_app_browser'));
         browser.hidden = false;
         return;
@@ -37,10 +39,10 @@ async function loginMiniApp() {
     retry.hidden = true;
     status.textContent = @json(__('site.mini_app_loading'));
     try {
-        const response = await fetch(@json(route('auth.telegram.mini-app')), {
+        const response = await fetch(useDemo ? @json(route('auth.telegram.mini-app.demo')) : @json(route('auth.telegram.mini-app')), {
             method: 'POST', credentials: 'same-origin',
             headers: {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content},
-            body: JSON.stringify({init_data: app.initData}),
+            body: JSON.stringify(useDemo ? {} : {init_data: app.initData}),
         });
         if (!response.ok) throw new Error('login failed');
         const data = await response.json();
