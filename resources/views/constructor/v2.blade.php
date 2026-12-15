@@ -1,5 +1,7 @@
 @php
     $productName = $product->localizedName();
+    $miniApp = request()->boolean('mini_app') && config('services.telegram.mini_app_enabled');
+    $miniAppBack = $miniApp ? route('mini-app.show', ['screen' => 'studio'], false) : route('home');
     $constructorConfig = [
         'product' => [
             'id' => $product->id,
@@ -41,10 +43,10 @@
             'unit' => 'ratio',
         ]])->all(),
         'routes' => [
-            'constructor' => route('constructor.v2', $product),
+            'constructor' => route('constructor.v2', ['product' => $product] + ($miniApp ? ['mini_app' => 1] : [])),
             'generatePrint' => url('/api/generated-prints'),
             'storeOrderRequest' => route('order-requests.store'),
-            'success' => route('home'),
+            'success' => $miniApp ? route('mini-app.show', ['screen' => 'orders'], false) : route('home'),
         ],
         'delivery' => [
             'city' => 'Tashkent',
@@ -1114,10 +1116,11 @@ body.constructor-v2 .order-title {
 </style>
 @include('partials.telegram-mini-app')
 </head>
-<body class="constructor-v2">
+<body class="constructor-v2{{ $miniApp ? ' constructor-mini-app' : '' }}">
 @include('partials.gtm-body')
 
 <!-- SITE HEADER -->
+@if (!$miniApp)
 <header class="site-header">
   <div class="site-header-inner">
     <a class="site-logo" href="{{ route('home') }}">PrintLab</a>
@@ -1134,10 +1137,11 @@ body.constructor-v2 .order-title {
     </nav>
   </div>
 </header>
+@endif
 
 <!-- CONSTRUCTOR TOOLBAR -->
 <div class="header">
-  <a class="constructor-logo" href="{{ route('home') }}" aria-label="{{ __('site.constructor_home') }}">PrintLab</a>
+  <a class="constructor-logo" href="{{ $miniAppBack }}" aria-label="{{ __('site.constructor_home') }}">{{ $miniApp ? '←' : 'PrintLab' }}</a>
   <div class="designer-product">
     <div class="designer-product-title">{{ $productName }}</div>
     <div class="designer-product-meta">

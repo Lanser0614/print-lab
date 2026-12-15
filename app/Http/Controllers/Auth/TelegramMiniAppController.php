@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Models\Product;
 use App\Services\Telegram\MiniAppInitData;
 use App\UseCases\Auth\AttachGuestOrderRequestsUseCase;
 use Illuminate\Http\JsonResponse;
@@ -16,6 +17,27 @@ class TelegramMiniAppController extends Controller
     public function show(Request $request): Response
     {
         abort_unless(config('services.telegram.mini_app_enabled'), 404);
+
+        $screen = $request->query('screen');
+        $mode = $request->session()->get('mini_app_mode');
+        $user = $request->user();
+        if (is_string($screen) && in_array($screen, ['home', 'catalog', 'studio', 'orders', 'profile'], true)
+            && $user !== null && $request->session()->get('mini_app_user_id') === $user->id
+            && ($mode === 'telegram' || ($mode === 'demo' && $this->localDemoAllowed($request)))) {
+            $products = Product::query()->where('is_active', true)
+                ->whereHas('variants', fn ($query) => $query->where('is_active', true)->whereHas('printAreas'))
+                ->with(['variants' => fn ($query) => $query->where('is_active', true)->whereHas('printAreas')->with('printAreas')->orderBy('id')])
+                ->orderBy('id')->get();
+            $orders = $screen === 'orders' ? $user->orderRequests()->with('items.product')->latest()->limit(50)->get() : collect();
+
+            return response()->view('mini-app.index', [
+                'screen' => $screen,
+                'products' => $products,
+                'orders' => $orders,
+                'user' => $user,
+                'isDemo' => $mode === 'demo',
+            ])->header('Cache-Control', 'no-store, private');
+        }
 
         return response()->view('auth.mini-app', [
             'localDemo' => $this->localDemoAllowed($request),
@@ -46,8 +68,9 @@ class TelegramMiniAppController extends Controller
 
         Auth::login($user);
         $request->session()->regenerate();
+        $request->session()->put(['mini_app_user_id' => $user->id, 'mini_app_mode' => 'demo']);
 
-        return response()->json(['redirect_to' => route('home')])
+        return response()->json(['redirect_to' => route('mini-app.show', ['screen' => 'home'], false)])
             ->header('Cache-Control', 'no-store, private');
     }
 
@@ -84,8 +107,9 @@ class TelegramMiniAppController extends Controller
 
         Auth::login($user);
         $request->session()->regenerate();
+        $request->session()->put(['mini_app_user_id' => $user->id, 'mini_app_mode' => 'telegram']);
 
-        return response()->json(['redirect_to' => route('home')])
+        return response()->json(['redirect_to' => route('mini-app.show', ['screen' => 'home'], false)])
             ->header('Cache-Control', 'no-store, private');
     }
 }

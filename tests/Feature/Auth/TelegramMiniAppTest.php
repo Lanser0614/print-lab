@@ -3,6 +3,10 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\ProductPrintArea;
+use App\Models\OrderRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -40,9 +44,10 @@ class TelegramMiniAppTest extends TestCase
         $user = User::factory()->create(['telegram_id' => 123456789]);
 
         $this->postJson('/ru/auth/telegram/mini-app', ['init_data' => $this->signedData(now()->timestamp)])
-            ->assertOk()->assertJsonStructure(['redirect_to']);
+            ->assertOk()->assertJsonPath('redirect_to', '/ru/mini-app?screen=home');
 
         $this->assertAuthenticatedAs($user);
+        $this->get('/ru/mini-app?screen=home')->assertOk()->assertSee('data-printlab-mini-app', false);
         $this->assertDatabaseCount('users', 1);
     }
 
@@ -88,7 +93,7 @@ class TelegramMiniAppTest extends TestCase
         config()->set('services.telegram.driver', 'fake');
 
         $this->postJson('http://localhost/ru/auth/telegram/mini-app/demo')
-            ->assertOk()->assertJsonStructure(['redirect_to']);
+            ->assertOk()->assertJsonPath('redirect_to', '/ru/mini-app?screen=home');
         $user = User::query()->where('email', 'miniapp-demo@printlab.test')->firstOrFail();
         $this->assertAuthenticatedAs($user);
         $this->assertNull($user->telegram_id);
@@ -135,6 +140,36 @@ class TelegramMiniAppTest extends TestCase
     public function test_short_app_url_redirects_to_localized_entry(): void
     {
         $this->get('/app')->assertRedirect(route('mini-app.show', ['locale' => 'ru']));
+    }
+
+    public function test_mini_app_has_own_catalog_studio_profile_and_orders(): void
+    {
+        $user = User::factory()->create(['telegram_id' => 123456789]);
+        $other = User::factory()->create();
+        $ownOrder = OrderRequest::factory()->create(['user_id' => $user->id]);
+        $otherOrder = OrderRequest::factory()->create(['user_id' => $other->id]);
+        $product = Product::factory()->create(['is_active' => true]);
+        $variant = ProductVariant::factory()->create(['product_id' => $product->id, 'is_active' => true]);
+        ProductPrintArea::factory()->create(['product_variant_id' => $variant->id, 'side' => 'front']);
+
+        $this->postJson('/ru/auth/telegram/mini-app', ['init_data' => $this->signedData(now()->timestamp)])->assertOk();
+
+        foreach (['home', 'catalog', 'studio', 'profile', 'orders'] as $screen) {
+            $this->get('/ru/mini-app?screen='.$screen)->assertOk()
+                ->assertSee('data-printlab-mini-app', false)->assertSee('data-screen="'.$screen.'"', false)
+                ->assertDontSee('pl-topbar', false);
+        }
+
+        $this->get('/ru/mini-app?screen=studio')->assertSee($product->localizedName())->assertSee('mini_app=1', false);
+        $this->get('/ru/mini-app?screen=orders')->assertSee('#'.$ownOrder->id.' ·')->assertDontSee('#'.$otherOrder->id.' ·');
+        $this->get('/ru/constructor/v2/'.$product->slug.'?mini_app=1')->assertOk()->assertSee('constructor-mini-app', false)->assertSee('screen=orders', false);
+    }
+
+    public function test_guest_and_unrelated_web_session_cannot_open_private_mini_app_shell(): void
+    {
+        $this->get('/ru/mini-app?screen=orders')->assertOk()->assertDontSee('data-printlab-mini-app', false);
+        $this->actingAs(User::factory()->create())
+            ->get('/ru/mini-app?screen=orders')->assertOk()->assertDontSee('data-printlab-mini-app', false);
     }
 
     public function test_entry_page_is_not_cacheable(): void

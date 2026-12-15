@@ -1,6 +1,8 @@
 @php
     $productName = $product->localizedName();
-    $constructorUrl = route('constructor.v2', ['product' => $product, 'variant' => $variant->id, 'side' => $side]);
+    $miniApp = request()->boolean('mini_app') && config('services.telegram.mini_app_enabled');
+    $miniAppBack = $miniApp ? route('mini-app.show', ['screen' => 'studio'], false) : route('home');
+    $constructorUrl = route('constructor.v2', ['product' => $product, 'variant' => $variant->id, 'side' => $side] + ($miniApp ? ['mini_app' => 1] : []));
     $studioConfig = [
         'product' => [
             'id' => $product->id,
@@ -332,13 +334,13 @@ body {
 @include('partials.gtm-body')
 <div class="studio-shell">
   <header class="studio-header">
-    <a class="studio-brand" href="{{ route('home') }}">PrintLab</a>
+    <a class="studio-brand" href="{{ $miniAppBack }}">{{ $miniApp ? '← PrintLab' : 'PrintLab' }}</a>
     <div class="studio-product">
       <h1 class="studio-product-title">{{ $productName }}</h1>
       <div class="studio-product-meta">{{ $variant->color }}@if($variant->size) / {{ $variant->size }}@endif</div>
     </div>
     <div class="studio-header-actions">
-      <a class="studio-link" href="{{ route('products.show', $product) }}">{{ __('site.nav_catalog') }}</a>
+      <a class="studio-link" href="{{ $miniApp ? route('mini-app.show', ['screen' => 'catalog'], false) : route('products.show', $product) }}">{{ __('site.nav_catalog') }}</a>
       <a class="studio-primary is-disabled" id="aiStudioOpenConstructor" href="{{ $constructorUrl }}" onclick="openGeneratedPrintInConstructor(event)">{{ __('site.ai_studio_open_constructor') }}</a>
     </div>
   </header>
