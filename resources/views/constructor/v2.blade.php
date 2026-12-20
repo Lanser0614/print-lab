@@ -1,4 +1,9 @@
 @php
+    $colorLabel = static fn ($color) => match (strtolower((string) $color)) {
+        'white' => __('site.editor_white'),
+        'black' => __('site.editor_black'),
+        default => $color,
+    };
     $productName = $product->localizedName();
     $miniApp = config('services.telegram.mini_app_enabled') && (request()->routeIs('mini-app.editor') || request()->boolean('mini_app'));
     $miniAppBack = $miniApp ? route('mini-app.show', ['screen' => 'studio'], false) : route('home');
@@ -57,7 +62,7 @@
     ];
 @endphp
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="{{ app()->getLocale() }}">
 <head>
 @include('partials.gtm-head')
 <meta charset="UTF-8">
@@ -537,7 +542,7 @@ input[type=color] { width: 36px; height: 30px; border-radius: 6px; border: 1px s
 .mobile-panel      { display: none; }
 .mobile-ai-print-panel { display: none; }
 
-@media {{ $miniApp ? 'all' : '(max-width: 768px)' }} {
+@media {{ $miniApp ? 'all' : '(max-width: 980px)' }} {
   body { height: 100dvh; }
 
   /* Site header — hide nav to save space */
@@ -1037,7 +1042,7 @@ body.constructor-v2 .order-title {
   }
 }
 
-@media {{ $miniApp ? 'all' : '(max-width: 768px)' }} {
+@media {{ $miniApp ? 'all' : '(max-width: 980px)' }} {
   body.constructor-v2 .header {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1134,6 +1139,7 @@ body.constructor-mini-app .constructor-logo {
 body.constructor-mini-app .order-dialog { left: 50%; right: auto; transform: translateX(-50%); width: min(100%, 560px); }
 body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px); }
 @endif
+@include('constructor.partials.studio-layout')
 </style>
 @include('partials.telegram-mini-app')
 </head>
@@ -1166,19 +1172,16 @@ body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px);
   <div class="designer-product">
     <div class="designer-product-title">{{ $productName }}</div>
     <div class="designer-product-meta">
-      {{ $variant->color }}@if($variant->size) / {{ $variant->size }}@endif
-      · {{ number_format($product->base_price + $variant->price_modifier, 0, '.', ' ') }} UZS
+      {{ number_format($product->base_price + $variant->price_modifier, 0, '.', ' ') }} UZS
     </div>
   </div>
   <div class="header-center">
-    <button type="button" id="editorUndo" class="undo-btn" disabled aria-label="{{ __('site.constructor_undo') }}" onclick="undo()" title="{{ __('site.constructor_undo') }}">↩</button>
+    <button type="button" id="editorUndo" class="undo-btn" disabled aria-label="{{ __('site.constructor_undo') }}" onclick="undo()" title="{{ __('site.constructor_undo') }}"><svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5 3 11l6 6M3 11h11q7 0 7 8"/></svg></button>
     <button class="add-btn" onclick="toggleAddMenu()" title="{{ __('site.constructor_add') }}">+</button>
-    <button type="button" id="editorRedo" class="undo-btn" disabled aria-label="{{ __('site.constructor_redo') }}" onclick="redo()" title="{{ __('site.constructor_redo') }}">↪</button>
+    <button type="button" id="editorRedo" class="undo-btn" disabled aria-label="{{ __('site.constructor_redo') }}" onclick="redo()" title="{{ __('site.constructor_redo') }}"><svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 6 6-6 6m6-6H10q-7 0-7 8"/></svg></button>
   </div>
   <div class="header-right">
-    <button class="btn btn-ghost" onclick="exportPrintOnly()">{{ __('site.constructor_print_btn') }}</button>
-    <button class="btn btn-primary" onclick="exportFull()">{{ __('site.constructor_save_btn') }}</button>
-    <button class="btn btn-primary" onclick="openOrderDialog()">{{ __('site.constructor_order') }}</button>
+    <button class="btn btn-primary" onclick="openOrderDialog()">{{ __('site.editor_review') }}</button>
   </div>
 </div>
 
@@ -1203,7 +1206,7 @@ body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px);
       <span class="ami">★</span>{{ __('site.constructor_star') }}
     </button>
     <label class="add-menu-btn">
-      <span class="ami">👕</span>{{ __('site.constructor_product_photo') }}
+      <span class="ami">👕</span>{{ __('site.editor_mockup') }}
       <input type="file" accept="image/*" style="display:none" onchange="loadShirtPhoto(event)">
     </label>
   </div>
@@ -1222,14 +1225,6 @@ body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px);
       </label>
       <button class="v2-tool-tab" type="button" onclick="addText()"><strong>T</strong>{{ __('site.constructor_text') }}</button>
       <button class="v2-tool-tab" type="button" onclick="addShape('rect')"><strong>□</strong>{{ __('site.constructor_shape') }}</button>
-    </div>
-    <div class="v2-left-section">
-      <div class="selector-label">{{ __('site.constructor_quick_start') }}</div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
-        <button class="add-menu-btn" type="button" onclick="addShape('star')"><span class="ami">★</span>Star</button>
-        <button class="add-menu-btn" type="button" onclick="addShape('circle')"><span class="ami">○</span>Circle</button>
-        <button class="add-menu-btn" type="button" onclick="addText()"><span class="ami">Aa</span>Text</button>
-      </div>
     </div>
     <div class="v2-left-section" id="desktopAiPrintMount">
       <div class="ai-print-panel" id="aiPrintPanel" data-ai-generate-route="/api/generated-prints">
@@ -1276,17 +1271,17 @@ body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px);
     </div>
     <div class="selector-section">
       <div class="selector-label">{{ __('site.constructor_variant') }}</div>
-      <select class="side-select" id="variantSelect" onchange="changeConstructorVariant(this.value)">
+      <select class="side-select" id="variantSelect" aria-label="{{ __('site.constructor_variant') }}" onchange="changeConstructorVariant(this.value)">
         @foreach ($product->variants as $item)
           <option value="{{ $item->id }}" @selected($item->id === $variant->id)>
-            {{ $item->color }}@if($item->size) / {{ $item->size }}@endif
+            {{ $colorLabel($item->color) }}@if($item->size) / {{ $item->size }}@endif
           </option>
         @endforeach
       </select>
     </div>
     <div class="selector-section">
       <div class="selector-label">{{ __('site.constructor_side') }}</div>
-      <select class="side-select" id="sideSelect" onchange="changeConstructorSide(this.value)">
+      <select class="side-select" id="sideSelect" aria-label="{{ __('site.constructor_side') }}" onchange="changeConstructorSide(this.value)">
         @if ($product->type === \App\Enums\ProductType::Mug)
           <option value="front" @selected($side === 'front')>{{ __('site.constructor_side_left') }}</option>
           <option value="back" @selected($side === 'back')>{{ __('site.constructor_side_right') }}</option>
@@ -1299,27 +1294,38 @@ body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px);
   </div>
 
   <!-- CANVAS -->
-  <div class="canvas-area" id="canvasArea">
-    <div class="canvas-wrap" id="canvasWrap">
-      <canvas id="mainCanvas"></canvas>
-      <div class="zone-hint" id="zoneHint">
-        <span class="zone-hint-label" id="zoneLabel">{{ __('site.constructor_print_zone') }}</span>
+  <div class="stage">
+    <button class="product-switch" id="mTabVariants" onclick="mobileSwitchTab('variants')">
+      <span>{{ $colorLabel($variant->color) }}@if($variant->size) / {{ $variant->size }}@endif</span>
+      <span id="sideName"></span><span aria-hidden="true">⌄</span>
+    </button>
+    <div class="canvas-area" id="canvasArea">
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="mainCanvas"></canvas>
+        <div class="zone-hint" id="zoneHint">
+          <span class="zone-hint-label" id="zoneLabel">{{ __('site.constructor_print_zone') }}</span>
+        </div>
       </div>
+    </div>
+    <div id="fitNotice" role="status" hidden>
+      <span>{{ __('site.editor_overflow') }}</span>
+      <button type="button" onclick="fitPrint()">{{ __('site.editor_fit') }}</button>
     </div>
   </div>
 
   <!-- RIGHT PANEL -->
   <div class="panel-right">
 
+    <button class="finish-panel" onclick="mobileSwitchTab(null)">{{ __('site.editor_done') }}</button>
     <!-- TEXT OPTIONS -->
-    <div class="panel-section" id="textPanel" style="display:none">
+    <div class="panel-section" id="textPanel" hidden>
       <div class="panel-label">{{ __('site.constructor_text_panel') }}</div>
       <div class="field-group">
-        <input type="text" id="textInput" placeholder="{{ __('site.constructor_text') }}..." value="YOUR TEXT" oninput="updateSelectedText()">
+        <input type="text" id="textInput" aria-label="{{ __('site.constructor_text') }}" placeholder="{{ __('site.constructor_text') }}..." value="" oninput="updateSelectedText()">
       </div>
       <div class="field-group">
         <div class="field-label">{{ __('site.constructor_font') }}</div>
-        <select id="fontSel" onchange="updateSelectedText()">
+        <select id="fontSel" aria-label="{{ __('site.constructor_font') }}" onchange="updateSelectedText()">
           <option value="Syne">Syne</option>
           <option value="Impact">Impact</option>
           <option value="Georgia">Georgia</option>
@@ -1330,18 +1336,18 @@ body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px);
       </div>
       <div class="field-group">
         <div class="field-label">{{ __('site.constructor_size') }} <span class="field-val" id="fsVal">48</span>px</div>
-        <input type="range" id="fontSizeR" min="12" max="200" value="48" oninput="document.getElementById('fsVal').textContent=this.value;updateSelectedText()">
+        <input type="range" id="fontSizeR" aria-label="{{ __('site.constructor_size') }}" min="12" max="200" value="48" oninput="document.getElementById('fsVal').textContent=this.value;updateSelectedText()">
       </div>
       <div class="field-group">
         <div class="field-label">{{ __('site.constructor_color') }}</div>
         <div class="color-row">
-          <input type="color" id="textColorPick" value="#000000" oninput="updateSelectedText()">
-          <input type="text" id="textColorHex" value="#000000" placeholder="#000000" style="flex:1" oninput="syncTxtColor()">
+          <input type="color" id="textColorPick" aria-label="{{ __('site.constructor_color') }}" value="#000000" oninput="updateSelectedText()">
+          <input type="text" id="textColorHex" aria-label="{{ __('site.constructor_color') }}" value="#000000" placeholder="#000000" style="flex:1" oninput="syncTxtColor()">
         </div>
       </div>
       <div class="field-group">
         <div class="field-label">{{ __('site.constructor_bold') }}</div>
-        <button class="btn btn-ghost" id="boldBtn" onclick="toggleBold()" style="width:100%">B</button>
+        <button class="btn btn-ghost" id="boldBtn" aria-label="{{ __('site.constructor_bold') }}" onclick="toggleBold()" style="width:100%">B</button>
       </div>
     </div>
 
@@ -1356,19 +1362,19 @@ body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px);
       </div>
       <div class="field-group">
         <div class="field-label">{{ __('site.constructor_rotation') }} <span class="field-val" id="rotVal">0</span>°</div>
-        <input type="range" id="rotR" min="-180" max="180" value="0" oninput="document.getElementById('rotVal').textContent=this.value;updateTransform('rotation',parseFloat(this.value))">
+        <input type="range" id="rotR" aria-label="{{ __('site.constructor_rotation') }}" min="-180" max="180" value="0" oninput="document.getElementById('rotVal').textContent=this.value;updateTransform('rotation',parseFloat(this.value))">
       </div>
       <div class="field-group">
         <div class="field-label">{{ __('site.constructor_scale') }} <span class="field-val" id="scaleVal">100</span>%</div>
-        <input type="range" id="scaleR" min="5" max="400" value="100" oninput="document.getElementById('scaleVal').textContent=this.value;updateTransform('scale',parseFloat(this.value)/100)">
+        <input type="range" id="scaleR" aria-label="{{ __('site.constructor_scale') }}" min="5" max="400" value="100" oninput="document.getElementById('scaleVal').textContent=this.value;updateTransform('scale',parseFloat(this.value)/100)">
       </div>
       <div class="field-group">
         <div class="field-label">{{ __('site.constructor_opacity') }} <span class="field-val" id="opVal">100</span>%</div>
-        <input type="range" id="opR" min="0" max="100" value="100" oninput="document.getElementById('opVal').textContent=this.value;updateTransform('opacity',parseFloat(this.value)/100)">
+        <input type="range" id="opR" aria-label="{{ __('site.constructor_opacity') }}" min="0" max="100" value="100" oninput="document.getElementById('opVal').textContent=this.value;updateTransform('opacity',parseFloat(this.value)/100)">
       </div>
       <div class="field-group">
         <div class="field-label">{{ __('site.constructor_blend') }}</div>
-        <select id="blendSel" onchange="updateTransform('blend',this.value)">
+        <select id="blendSel" aria-label="{{ __('site.constructor_blend') }}" onchange="updateTransform('blend',this.value)">
           <option value="source-over">{{ __('site.constructor_normal_blend') }}</option>
           <option value="multiply">Multiply</option>
           <option value="screen">Screen</option>
@@ -1389,34 +1395,35 @@ body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px);
       <div class="layers-empty" id="layersEmpty">{{ __('site.constructor_empty_layers') }}</div>
     </div>
 
-    <div class="export-section">
+    <details class="export-section">
+      <summary>{{ __('site.editor_export') }}</summary>
       <button class="btn btn-ghost" onclick="exportPrintOnly()">{{ __('site.constructor_export_print') }}</button>
       <button class="btn btn-ghost" onclick="exportLayers()">{{ __('site.constructor_export_layers') }}</button>
-      <button class="btn btn-primary" onclick="exportFull()">{{ __('site.constructor_export_full') }}</button>
-    </div>
+      <button class="btn btn-ghost" onclick="exportFull()">{{ __('site.constructor_export_full') }}</button>
+    </details>
   </div>
 </div>
 
 <!-- ═══ MOBILE BOTTOM BAR (≤768px) ═══ -->
 <div class="mobile-bottom-bar" id="mobileBottomBar">
-  <button class="mobile-tab-btn" id="mTabLayers" onclick="mobileSwitchTab('layers')">
-    <span class="tab-icon">⊞</span>
-    <span>{{ __('site.constructor_layers') }}</span>
+  <label class="mobile-tab-btn first-action">
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h16q1 0 1 1v16q0 1-1 1H4q-1 0-1-1V4q0-1 1-1ZM3 17l5-5 3 3 5-6 5 5M9 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0"/></svg>{{ __('site.constructor_photo') }}
+    <input id="startPhoto" type="file" accept="image/*" onchange="addImage(event)">
+  </label>
+  <button class="mobile-tab-btn first-action" onclick="addText()"><svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3m-8-3v16m-4 0h8"/></svg>{{ __('site.constructor_text') }}</button>
+  <button class="mobile-tab-btn edit-action" id="mTabProps" onclick="mobileSwitchTab('props')">
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h5m4 0h7M4 17h10m4 0h2M9 5h4v4H9zM14 15h4v4h-4z"/></svg>{{ __('site.editor_edit') }}
   </button>
-  <button class="mobile-tab-btn" id="mTabProps" onclick="mobileSwitchTab('props')">
-    <span class="tab-icon">⚙</span>
-    <span>{{ __('site.constructor_settings') }}</span>
+  <button class="mobile-tab-btn edit-action" id="mTabLayers" onclick="mobileSwitchTab('layers')">
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>{{ __('site.constructor_layers') }}
   </button>
   <button class="mobile-tab-btn mobile-ai-print-featured" id="mTabAi" onclick="mobileSwitchTab('ai')">
-    <span class="tab-icon">AI</span>
-    <span>{{ __('site.constructor_print_btn') }}</span>
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4Q9 12 2 13q7 1 8 9 1-8 8-9-7-1-8-9ZM19 2v6m-3-3h6"/></svg>{{ __('site.constructor_ai_print') }}
   </button>
-  <button class="mobile-add-fab" onclick="toggleAddMenu()" aria-label="{{ __('site.constructor_add_element') }}">+</button>
-  <button class="mobile-tab-btn" id="mTabVariants" onclick="mobileSwitchTab('variants')">
-    <span class="tab-icon">👕</span>
-    <span>{{ __('site.constructor_variant') }}</span>
+  <button class="mobile-tab-btn mobile-add-fab" onclick="toggleAddMenu()">
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M4 12h16"/></svg>{{ __('site.editor_more') }}
   </button>
-  <button class="mobile-order-btn" onclick="openOrderDialog()">{{ __('site.constructor_order') }}</button>
+  <button class="mobile-order-btn" onclick="openOrderDialog()">{{ __('site.editor_review') }}</button>
 </div>
 
 <!-- ═══ MOBILE AI PRINT PANEL ═══ -->
@@ -1429,15 +1436,15 @@ body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px);
 <div class="mobile-panel" id="mobileVariantsPanel">
   <div class="panel-handle"></div>
   <span class="selector-label">{{ __('site.constructor_variant') }}</span>
-  <select class="side-select" onchange="changeConstructorVariant(this.value)">
+  <select class="side-select" aria-label="{{ __('site.constructor_variant') }}" onchange="changeConstructorVariant(this.value)">
     @foreach ($product->variants as $item)
       <option value="{{ $item->id }}" @selected($item->id === $variant->id)>
-        {{ $item->color }}@if($item->size) / {{ $item->size }}@endif
+        {{ $colorLabel($item->color) }}@if($item->size) / {{ $item->size }}@endif
       </option>
     @endforeach
   </select>
   <span class="selector-label">{{ __('site.constructor_side') }}</span>
-  <select class="side-select" onchange="changeConstructorSide(this.value)">
+  <select class="side-select" aria-label="{{ __('site.constructor_side') }}" onchange="changeConstructorSide(this.value)">
     @if ($product->type === \App\Enums\ProductType::Mug)
       <option value="front" @selected($side === 'front')>{{ __('site.constructor_side_left') }}</option>
       <option value="back" @selected($side === 'back')>{{ __('site.constructor_side_right') }}</option>
@@ -1448,11 +1455,24 @@ body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px);
   </select>
 </div>
 
-<div class="toast" id="toast"></div>
+<div class="toast" role="status" id="toast"></div>
 
-<div class="order-dialog" id="orderDialog">
-  <form class="order-card" id="orderForm">
-    <div class="order-title">{{ __('site.order_title') }}</div>
+<dialog class="order-dialog" id="orderDialog" aria-labelledby="reviewTitle">
+  <section id="reviewCard" class="order-card">
+    <h2 class="order-title" id="reviewTitle">{{ __('site.editor_review') }}</h2>
+    <div id="reviewImages"></div>
+    <strong>{{ $productName }}</strong>
+    <div id="reviewMeta">
+      <span>{{ $colorLabel($variant->color) }}@if($variant->size) / {{ $variant->size }}@endif</span>
+      <strong>{{ number_format($product->base_price + $variant->price_modifier, 0, '.', ' ') }} UZS</strong>
+    </div>
+    <div class="order-actions">
+      <button class="btn btn-ghost" onclick="closeOrderDialog()">{{ __('site.editor_edit') }}</button>
+      <button class="btn btn-primary" onclick="showDelivery()">{{ __('site.editor_continue') }}</button>
+    </div>
+  </section>
+  <form class="order-card" id="orderForm" hidden>
+    <div class="order-title" id="deliveryTitle">{{ __('site.order_title') }}</div>
     <div class="order-field">
       <label for="customerName">{{ __('site.order_name') }}</label>
       <input id="customerName" name="customer_name" type="text" maxlength="255" required>
@@ -1483,7 +1503,7 @@ body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px);
       <button class="btn btn-primary" type="submit">{{ __('site.order_submit') }}</button>
     </div>
   </form>
-</div>
+</dialog>
 
 <script>
 // ============================================================
@@ -1498,7 +1518,8 @@ const AI_STUDIO_STORAGE_KEY = 'printlab.pendingAiPrint';
 @include('constructor.partials.canvas-coordinates')
 function resizeCanvas() {
   const area = document.getElementById('canvasArea');
-  const size = Math.max(1, Math.min(area.clientWidth - 40, area.clientHeight - 40, LOGICAL_CANVAS_SIZE));
+  const padding = @json($miniApp) || window.innerWidth <= 980 ? 40 : 80;
+  const size = Math.max(1, Math.min(area.clientWidth - padding, area.clientHeight - padding, LOGICAL_CANVAS_SIZE));
   if (legacyDraftCanvasSize === null) legacyDraftCanvasSize = size;
   if (canvas.width !== LOGICAL_CANVAS_SIZE) canvas.width = LOGICAL_CANVAS_SIZE;
   if (canvas.height !== LOGICAL_CANVAS_SIZE) canvas.height = LOGICAL_CANVAS_SIZE;
@@ -1513,7 +1534,11 @@ function resizeCanvas() {
   }
 }
 
-window.addEventListener('resize', resizeCanvas);
+new ResizeObserver(resizeCanvas).observe(document.getElementById('canvasArea'));
+window.addEventListener('resize', () => {
+  if (!@json($miniApp) && window.innerWidth > 980) mobileSwitchTab(null);
+  resizeCanvas();
+});
 
 // ============================================================
 // STATE
@@ -1764,15 +1789,10 @@ function clearConstructorDrafts() {
   });
 }
 
-// Print zone as fraction of canvas
-const PZ = { fx: 0.22, fy: 0.18, fw: 0.56, fh: 0.56 };
-function getPZ() {
-  return {
-    x: canvas.width * PZ.fx,
-    y: canvas.height * PZ.fy,
-    w: canvas.width * PZ.fw,
-    h: canvas.height * PZ.fh
-  };
+@include('constructor.partials.print-bounds')
+
+function layerFont(layer) {
+  return `${layer.bold ? 'bold ' : ''}${layer.fontSize}px ${layer.fontFamily}`;
 }
 
 // ============================================================
@@ -2077,51 +2097,22 @@ function renderAll() {
 
   drawShirt();
 
-  // Hide zone hint if has layers
-  const hint = document.getElementById('zoneHint');
-  hint.style.opacity = layers.length === 0 ? '1' : '0';
+  const overflow = outsidePrintZone(layers);
+  if (document.body.classList.contains('has-art') !== (layers.length > 0)) {
+    document.getElementById('toast').classList.remove('show');
+  }
+  document.getElementById('zoneLabel').hidden = layers.length > 0;
+  document.getElementById('zoneHint').classList.toggle('outside', overflow);
+  document.getElementById('fitNotice').hidden = !overflow;
+  document.body.classList.toggle('has-art', layers.length > 0);
+  document.getElementById('mTabProps').disabled = selectedId == null;
+  if (!layers.length && ['layers','props'].includes(mobileActiveTab)) mobileSwitchTab(null);
 
-  layers.forEach(layer => {
-    ctx.save();
-    ctx.globalAlpha = layer.opacity;
-    ctx.globalCompositeOperation = layer.blend || 'source-over';
-
-    ctx.translate(layer.x, layer.y);
-    ctx.rotate(layer.rotation * Math.PI / 180);
-    ctx.scale(layer.scale, layer.scale);
-
-    if (layer.type === 'image' && layer.img) {
-      ctx.drawImage(layer.img, -layer.w/2, -layer.h/2, layer.w, layer.h);
-    } else if (layer.type === 'text') {
-      ctx.font = `${layer.bold ? 'bold ' : ''}${layer.fontSize}px ${layer.fontFamily}`;
-      ctx.fillStyle = layer.color;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.shadowColor = 'rgba(0,0,0,0.15)';
-      ctx.shadowBlur = 3; ctx.shadowOffsetY = 1;
-      ctx.fillText(layer.text, 0, 0);
-    } else if (layer.type === 'rect') {
-      ctx.fillStyle = layer.color;
-      roundRect(ctx, -layer.w/2, -layer.h/2, layer.w, layer.h, 6);
-      ctx.fill();
-    } else if (layer.type === 'circle') {
-      ctx.beginPath();
-      ctx.arc(0, 0, layer.r, 0, Math.PI*2);
-      ctx.fillStyle = layer.color;
-      ctx.fill();
-    } else if (layer.type === 'star') {
-      drawStar(ctx, 0, 0, layer.r, 5);
-      ctx.fillStyle = layer.color;
-      ctx.fill();
-    }
-
-    ctx.restore();
-
-    // Selection handles (always source-over)
-    if (layer.id === selectedId) {
-      drawSelection(layer);
-    }
-  });
+  for (const layer of layers) {
+    if (Number(inlineTextEditor?.dataset.layerId) === layer.id) continue;
+    drawLayerToContext(ctx, layer, 0, 0);
+    if (layer.id === selectedId) drawSelection(layer);
+  }
 
   updateThumb();
 }
@@ -2158,7 +2149,7 @@ const MAX_LAYER_SCALE = 4;
 function getSelectionBounds(layer) {
   let bx, by, bw, bh;
   if (layer.type === 'text') {
-    ctx.font = `${layer.bold?'bold ':''}${layer.fontSize}px ${layer.fontFamily}`;
+    ctx.font = layerFont(layer);
     const tw = ctx.measureText(layer.text).width;
     bw = tw + 20; bh = layer.fontSize + 16;
     bx = -bw/2; by = -bh/2;
@@ -2570,10 +2561,10 @@ function addText() {
   saveHistory();
   const layer = {
     id: nextId++, type: 'text',
-    text: 'YOUR TEXT',
+    text: @json(__('site.constructor_text')),
     fontSize: Math.round(canvas.width * 0.08),
     fontFamily: 'Syne',
-    color: '#000000',
+    color: constructorConfig.variant.color?.toLowerCase() === 'black' ? '#ffffff' : '#000000',
     bold: false,
     x: pz.x + pz.w/2, y: pz.y + pz.h/2,
     rotation: 0, scale: 1, opacity: 1, blend: 'source-over',
@@ -2584,7 +2575,6 @@ function addText() {
   refreshUI();
   scheduleCurrentSideDraftSave();
   document.getElementById('textInput').value = layer.text;
-  showToast(@json(__('site.constructor_text_added')));
   startInlineTextEditing(layer);
 }
 
@@ -2642,7 +2632,11 @@ function updateLayersList() {
     remove.setAttribute('aria-label', @json(__('site.constructor_remove_layer')));
     remove.addEventListener('click', event => deleteLayer(layer.id, event));
     div.append(icon, name, remove);
-    div.addEventListener('click', () => { selectedId = layer.id; refreshUI(); });
+    div.addEventListener('click', () => {
+      selectedId = layer.id;
+      refreshUI();
+      if (mobileActiveTab === 'layers') mobileSwitchTab('props');
+    });
     list.appendChild(div);
   });
 }
@@ -2653,11 +2647,11 @@ function updateRightPanel() {
   document.getElementById('transformPanel').style.display = sel ? 'block' : 'none';
 
   if (!sel) {
-    textPanel.style.display='none';
+    textPanel.hidden = true;
     return;
   }
 
-  textPanel.style.display = sel.type === 'text' ? 'block' : 'none';
+  textPanel.hidden = sel.type !== 'text';
 
   if (sel.type === 'text') {
     document.getElementById('textInput').value = sel.text;
@@ -2705,19 +2699,18 @@ function canvasToWrapPoint(x, y) {
 
 function syncInlineEditorToLayer(layer, editor) {
   const bounds = getSelectionBounds(layer);
-  const topLeft = canvasToWrapPoint(layer.x + bounds.bx * layer.scale, layer.y + bounds.by * layer.scale);
   const center = canvasToWrapPoint(layer.x, layer.y);
   const width = Math.max(72, bounds.bw * layer.scale * (canvas.getBoundingClientRect().width / canvas.width));
   const height = Math.max(34, bounds.bh * layer.scale * (canvas.getBoundingClientRect().height / canvas.height));
 
-  editor.style.left = `${topLeft.x}px`;
-  editor.style.top = `${topLeft.y}px`;
+  editor.style.left = `${center.x - width / 2}px`;
+  editor.style.top = `${center.y - height / 2}px`;
   editor.style.width = `${width}px`;
   editor.style.height = `${height}px`;
   editor.style.font = `${layer.bold ? '700 ' : ''}${layer.fontSize * layer.scale * (canvas.getBoundingClientRect().height / canvas.height)}px ${layer.fontFamily}`;
   editor.style.color = layer.color;
   editor.style.transform = `rotate(${layer.rotation}deg)`;
-  editor.style.transformOrigin = `${center.x - topLeft.x}px ${center.y - topLeft.y}px`;
+  editor.style.transformOrigin = 'center';
 }
 
 function finishInlineTextEditing({ cancel = false } = {}) {
@@ -2729,8 +2722,9 @@ function finishInlineTextEditing({ cancel = false } = {}) {
     layer.name = layer.text.substring(0, 14) || @json(__('site.constructor_text'));
   }
 
-  inlineTextEditor.remove();
-  inlineTextEditor = null;
+  const editor = inlineTextEditor;
+  inlineTextEditor = null; // Removing a focused textarea also fires blur.
+  editor.remove();
   inlineTextOriginal = '';
   refreshUI();
   scheduleCurrentSideDraftSave();
@@ -2834,7 +2828,7 @@ function isTypingTarget(target) {
 }
 
 function deleteSelectedLayerFromKeyboard(event) {
-  if (!['Delete', 'Backspace'].includes(event.key)) return;
+  if (orderDialog.open || !['Delete', 'Backspace'].includes(event.key)) return;
   if (isTypingTarget(event.target)) return;
   if (!selectedId) return;
 
@@ -2912,7 +2906,7 @@ function getLayerAt(x, y) {
     const [lx, ly] = getLayerLocalPoint(l, x, y);
     let hw, hh;
     if (l.type === 'text') {
-      ctx.font = `${l.bold?'bold ':''}${l.fontSize}px ${l.fontFamily}`;
+      ctx.font = layerFont(l);
       hw = ctx.measureText(l.text).width/2 + 12;
       hh = l.fontSize/2 + 10;
     } else if (l.type === 'image') { hw = l.w/2+6; hh = l.h/2+6; }
@@ -3094,6 +3088,7 @@ canvas.addEventListener('touchcancel', finishTouchGesture);
 // ADD MENU
 // ============================================================
 function toggleAddMenu() {
+  mobileSwitchTab(null);
   document.getElementById('addMenu').classList.toggle('open');
 }
 function closeAddMenu() {
@@ -3110,6 +3105,7 @@ document.addEventListener('click', e => {
 // EXPORT
 // ============================================================
 function exportFull() {
+  if (!canExport()) return;
   const prev = selectedId;
   selectedId = null;
   renderAll();
@@ -3122,6 +3118,7 @@ function exportFull() {
 }
 
 function exportPrintOnly() {
+  if (!canExport()) return;
   const link = document.createElement('a');
   link.download = 'print_only.png';
   link.href = getPrintOnlyDataUrl();
@@ -3150,7 +3147,7 @@ function drawLayerToContext(tc, layer, offsetX, offsetY) {
   if (layer.type === 'image' && layer.img) {
     tc.drawImage(layer.img, -layer.w/2, -layer.h/2, layer.w, layer.h);
   } else if (layer.type === 'text') {
-    tc.font = `${layer.bold?'bold ':''}${layer.fontSize}px ${layer.fontFamily}`;
+    tc.font = layerFont(layer);
     tc.fillStyle = layer.color; tc.textAlign='center'; tc.textBaseline='middle';
     tc.fillText(layer.text, 0, 0);
   } else if (layer.type === 'rect') {
@@ -3190,11 +3187,15 @@ function getPrintOnlyDataUrl() {
   return getPrintOnlyDataUrlForLayers(layers);
 }
 
-function getPrintOnlyDataUrlForLayers(layerList) {
-  const pz = getPZ();
+function getPrintOnlyDataUrlForLayers(layerList, side) {
+  const pz = getPZ(side);
   const tmp = document.createElement('canvas');
-  tmp.width = pz.w; tmp.height = pz.h;
+  // Re-render text, shapes and original uploads at higher resolution.
+  const factor = 4;
+  tmp.width = pz.w * factor;
+  tmp.height = pz.h * factor;
   const tc = tmp.getContext('2d');
+  tc.scale(factor, factor);
   layerList.forEach(layer => drawLayerToContext(tc, layer, pz.x, pz.y));
   return tmp.toDataURL('image/png');
 }
@@ -3295,10 +3296,9 @@ async function getFullDataUrlForSideLayers(side, layerList) {
   tmp.height = canvas.height;
   const tc = tmp.getContext('2d');
   const mockup = await loadMockupForSide(side);
+  if (!mockup) throw new Error('mockup');
 
-  if (mockup) {
-    tc.drawImage(mockup, 0, 0, tmp.width, tmp.height);
-  }
+  tc.drawImage(mockup, 0, 0, tmp.width, tmp.height);
 
   layerList.forEach(layer => drawLayerToContext(tc, layer, 0, 0));
 
@@ -3316,12 +3316,16 @@ async function buildOrderDesigns() {
     sideLayers[side] = await getLayersForOrderSide(side);
   }
 
-  let designSides = sides.filter(side => sideLayers[side].length > 0);
-  if (designSides.length === 0) designSides = [currentSide];
+  const designSides = sides.filter(side => sideLayers[side].some(visibleLayer));
+  if (!designSides.length) throw new Error('empty');
 
   const designs = [];
   for (const side of designSides) {
-    const layerList = sideLayers[side] || [];
+    const layerList = sideLayers[side].filter(visibleLayer);
+    if (!constructorConfig.printAreas[side]) throw new Error('unsupported');
+    if (outsidePrintZone(layerList, getPZ(side))) {
+      throw new Error(side === currentSide ? 'outside' : 'other_side');
+    }
     const missingImage = layerList.find(layer => layer.type === 'image' && !layer.img);
     if (missingImage) throw new Error('images_loading');
 
@@ -3332,7 +3336,7 @@ async function buildOrderDesigns() {
         print_area: getPrintAreaForSide(side),
       },
       preview_image: await getFullDataUrlForSideLayers(side, layerList),
-      print_image: getPrintOnlyDataUrlForLayers(layerList),
+      print_image: getPrintOnlyDataUrlForLayers(layerList, side),
       assets: collectLayerAssets(layerList),
     });
   }
@@ -3406,11 +3410,8 @@ function initDeliveryMap() {
   const center = constructorConfig.delivery?.center || { lat: 41.2995, lng: 69.2401 };
 
   if (!constructorConfig.delivery?.yandexMapsApiKey || !window.ymaps) {
-    mapElement.textContent = @json(__('site.order_delivery_map_unavailable'));
-    mapElement.style.display = 'grid';
-    mapElement.style.placeItems = 'center';
-    mapElement.style.padding = '16px';
-    setDeliveryHint(@json(__('site.order_delivery_map_unavailable')), true);
+    mapElement.hidden = true;
+    setDeliveryHint(@json(__('site.editor_gps')), false);
     return;
   }
 
@@ -3450,31 +3451,84 @@ function requestDeliveryLocation() {
   );
 }
 
-function openOrderDialog() {
-  document.getElementById('orderDialog').classList.add('open');
+const orderDialog = document.getElementById('orderDialog');
+const orderForm = document.getElementById('orderForm');
+const reviewCard = document.getElementById('reviewCard');
+let reviewedDesigns = null;
+let reviewId = 0;
+
+async function openOrderDialog() {
+  if (orderDialog.open) return;
+  const requestId = ++reviewId;
+  reviewedDesigns = null;
+  document.getElementById('toast').classList.remove('show');
+  finishInlineTextEditing();
+  closeAddMenu();
+  mobileSwitchTab(null);
+  orderDialog.setAttribute('aria-labelledby', 'reviewTitle');
+  reviewCard.hidden = false;
+  orderForm.hidden = true;
+  const images = document.getElementById('reviewImages');
+  images.replaceChildren();
+  const next = reviewCard.querySelector('.btn-primary');
+  next.disabled = true;
+  orderDialog.showModal();
+  try {
+    const designs = await buildOrderDesigns();
+    if (!orderDialog.open || requestId !== reviewId) return;
+    reviewedDesigns = designs;
+    for (const design of designs) {
+      const label = document.querySelector('#sideSelect option[value="' + design.side + '"]').textContent;
+      const figure = document.createElement('figure');
+      const image = new Image();
+      image.src = design.preview_image;
+      image.alt = label;
+      const caption = document.createElement('figcaption');
+      caption.textContent = label;
+      figure.append(image, caption);
+      images.append(figure);
+    }
+    next.disabled = false;
+  } catch (error) {
+    if (!orderDialog.open || requestId !== reviewId) return;
+    closeOrderDialog();
+    const messages = {
+      mockup: @json(__('site.constructor_product_image_load_error')),
+      unsupported: @json(__('site.editor_unsupported')),
+      empty: @json(__('site.constructor_no_layers')),
+      outside: @json(__('site.editor_overflow')),
+      other_side: @json(__('site.editor_other')),
+      images_loading: @json(__('site.constructor_images_loading')),
+    };
+    showToast(messages[error.message] || @json(__('site.order_error')));
+  }
+}
+
+function showDelivery() {
+  if (!reviewedDesigns) return;
+  reviewCard.hidden = true;
+  orderForm.hidden = false;
+  orderDialog.setAttribute('aria-labelledby', 'deliveryTitle');
   document.getElementById('customerName').focus();
   initDeliveryMap();
 }
 
 function closeOrderDialog() {
-  document.getElementById('orderDialog').classList.remove('open');
-  document.getElementById('orderError').classList.remove('show');
+  orderDialog.close();
 }
+
+orderDialog.addEventListener('close', () => {
+  if (orderDialog.open) return;
+  reviewedDesigns = null;
+  document.getElementById('orderError').classList.remove('show');
+});
 
 async function submitOrderRequest(evt) {
   evt.preventDefault();
   const err = document.getElementById('orderError');
   err.classList.remove('show');
-
-  let designs;
-  try {
-    designs = await buildOrderDesigns();
-  } catch (error) {
-    if (error?.message !== 'images_loading') console.error('Order design build failed', error);
-    err.textContent = @json(__('site.constructor_images_loading'));
-    err.classList.add('show');
-    return;
-  }
+  const designs = reviewedDesigns;
+  if (!designs || orderForm.hidden) return;
 
   const deliveryLat = document.getElementById('deliveryLat').value;
   const deliveryLng = document.getElementById('deliveryLng').value;
@@ -3500,6 +3554,20 @@ async function submitOrderRequest(evt) {
     designs,
   };
 
+  const submit = orderForm.querySelector('[type=submit]');
+  if (submit.disabled) return;
+  submit.disabled = true;
+  try {
+    await sendOrder(payload, err);
+  } catch {
+    err.textContent = @json(__('site.order_error'));
+    err.classList.add('show');
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+async function sendOrder(payload, err) {
   const response = await fetch(constructorConfig.routes.storeOrderRequest, {
     method: 'POST',
     headers: {
@@ -3530,38 +3598,15 @@ async function submitOrderRequest(evt) {
 }
 
 async function exportLayers() {
-  if (!layers.length) { showToast(@json(__('site.constructor_no_layers'))); return; }
-  const pz = getPZ();
-  for (let i = 0; i < layers.length; i++) {
-    const layer = layers[i];
-    const tmp = document.createElement('canvas');
-    tmp.width = pz.w; tmp.height = pz.h;
-    const tc = tmp.getContext('2d');
-    tc.save();
-    tc.globalAlpha = layer.opacity;
-    const cx = layer.x - pz.x, cy = layer.y - pz.y;
-    tc.translate(cx, cy);
-    tc.rotate(layer.rotation * Math.PI/180);
-    tc.scale(layer.scale, layer.scale);
-    if (layer.type === 'image' && layer.img) {
-      tc.drawImage(layer.img, -layer.w/2, -layer.h/2, layer.w, layer.h);
-    } else if (layer.type === 'text') {
-      tc.font = `${layer.bold?'bold ':''}${layer.fontSize}px ${layer.fontFamily}`;
-      tc.fillStyle=layer.color; tc.textAlign='center'; tc.textBaseline='middle';
-      tc.fillText(layer.text, 0, 0);
-    } else if (layer.type === 'rect') {
-      tc.fillStyle=layer.color;
-      roundRect(tc,-layer.w/2,-layer.h/2,layer.w,layer.h,6); tc.fill();
-    } else if (layer.type === 'circle') {
-      tc.beginPath(); tc.arc(0,0,layer.r,0,Math.PI*2); tc.fillStyle=layer.color; tc.fill();
-    } else if (layer.type === 'star') {
-      drawStar(tc,0,0,layer.r,5); tc.fillStyle=layer.color; tc.fill();
-    }
-    tc.restore();
+  if (!canExport()) return;
+  const files = layers.map(layer => ({
+    name: layer.name, url: getPrintOnlyDataUrlForLayers([layer])
+  }));
+  for (const [i, file] of files.entries()) {
     await new Promise(res => setTimeout(() => {
       const link = document.createElement('a');
-      link.download = `layer_${i+1}_${layer.name}.png`;
-      link.href = tmp.toDataURL('image/png');
+      link.download = `layer_${i+1}_${file.name}.png`;
+      link.href = file.url;
       link.click(); res();
     }, i * 350));
   }
@@ -3590,7 +3635,7 @@ function mobileSyncAiPanel(open) {
   const mobileMount = document.getElementById('mobileAiPrintMount');
   if (!panel || !desktopMount || !mobileMount) return;
 
-  if (open && ( @json($miniApp) || window.innerWidth <= 768)) {
+  if (open && ( @json($miniApp) || window.innerWidth <= 980)) {
     mobileMount.appendChild(panel);
   } else {
     desktopMount.appendChild(panel);
@@ -3598,7 +3643,7 @@ function mobileSyncAiPanel(open) {
 }
 
 function mobileSwitchTab(tab) {
-  const panelRight    = document.querySelector('.panel-right');
+  const panelRight = document.querySelector('.panel-right');
   const variantsPanel = document.getElementById('mobileVariantsPanel');
   const aiPanel = document.getElementById('mobileAiPrintPanel');
   const tabMap = { layers: 'mTabLayers', props: 'mTabProps', ai: 'mTabAi', variants: 'mTabVariants' };
@@ -3607,7 +3652,7 @@ function mobileSwitchTab(tab) {
   Object.values(tabMap).forEach(id => document.getElementById(id)?.classList.remove('active'));
 
   // Toggle: tap same tab → close
-  if (mobileActiveTab === tab) {
+  if (!tab || mobileActiveTab === tab) {
     mobileActiveTab = null;
     panelRight.classList.remove('mobile-open');
     variantsPanel.classList.remove('mobile-open');
@@ -3616,7 +3661,10 @@ function mobileSwitchTab(tab) {
     return;
   }
 
+  closeAddMenu();
+  if (tab !== 'ai') mobileSyncAiPanel(false);
   mobileActiveTab = tab;
+  panelRight.scrollTop = 0;
   panelRight.classList.remove('mobile-open');
   variantsPanel.classList.remove('mobile-open');
   aiPanel.classList.remove('mobile-open');
@@ -3642,13 +3690,7 @@ function mobileSwitchTab(tab) {
 
 // Close mobile panels when user taps on the canvas
 canvas.addEventListener('touchend', () => {
-  if (!@json($miniApp) && window.innerWidth > 768) return;
-  document.querySelector('.panel-right')?.classList.remove('mobile-open');
-  document.getElementById('mobileVariantsPanel')?.classList.remove('mobile-open');
-  document.getElementById('mobileAiPrintPanel')?.classList.remove('mobile-open');
-  document.querySelectorAll('.mobile-tab-btn').forEach(b => b.classList.remove('active'));
-  mobileSyncAiPanel(false);
-  mobileActiveTab = null;
+  if (mobileActiveTab) mobileSwitchTab(null);
 }, { passive: true });
 
 // ============================================================
@@ -3682,6 +3724,7 @@ function setupPhoneMask() {
 
 setupPhoneMask();
 document.getElementById('orderForm').addEventListener('submit', submitOrderRequest);
+document.getElementById('sideName').textContent = document.getElementById('sideSelect').selectedOptions[0].textContent;
 loadProductMockup();
 resizeCanvas();
 // Restore draft first, THEN apply pending AI print on top: otherwise the AI
