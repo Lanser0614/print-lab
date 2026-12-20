@@ -126,6 +126,7 @@ composer run pint
 Production stack описан в `docker-compose.prod.yml`. GitHub Actions:
 
 - `Build` запускается на pull requests и push в `master`, прогоняет проверки и собирает Docker images.
-- `Deploy Production` запускается вручную, тянет образы из GHCR, обновляет Docker Compose stack и выполняет Laravel deploy-команды.
+- После успешных `Build` и `Local Docker smoke` на push в `master` запускается `Deploy Production`. Сервер получает оба образа по SHA проверенного коммита. На PR деплоя нет.
+- Один раз подключите VPS через `scripts/connect-vps.sh` до слияния. Caddy продолжит обслуживать Watch Ticket. Для PrintLab выделен порт 127.0.0.1:8082.
 
 Детали секретов, server `.env`, домена и TLS описаны в [docs/deployment/github-actions.md](docs/deployment/github-actions.md).

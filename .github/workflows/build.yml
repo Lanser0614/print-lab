@@ -9,22 +9,27 @@ on:
       - master
   workflow_dispatch:
 
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
-  packages: write
 
 jobs:
   build:
     name: Test and build Docker images
+    permissions:
+      contents: read
+      packages: write
+    timeout-minutes: 35
+    concurrency:
+      group: build-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Check deployment scripts
+        run: bash tests/deployment.sh
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -97,3 +102,17 @@ jobs:
           tags: |
             ${{ steps.images.outputs.nginx }}
             ${{ steps.images.outputs.nginx_latest }}
+
+  smoke:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    uses: ./.github/workflows/local-compose.yml
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [build, smoke]
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      image_tag: ${{ github.sha }}

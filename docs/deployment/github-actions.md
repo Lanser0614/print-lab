@@ -1,110 +1,42 @@
-# GitHub Actions Docker Deploy
+# Автодеплой PrintLab на VPS с Watch Ticket
 
-Build runs automatically on pull requests and pushes to `master`.
+GitHub Actions запускает релиз при каждом push в `master`, в том числе после merge PR. Для первого запуска подключите сервер **до слияния**. Сайт будет доступен по адресу https://printlab.uz. Второй экземпляр Nginx на хосте и Certbot не требуются.
 
-Production deploy is manual from the GitHub Actions tab: open `Deploy Production`, click `Run workflow`, and choose the image tag.
+## Однократное подключение
 
-The automatic `Build` workflow builds two Docker images and pushes them to GitHub Container Registry only after a push to `master`:
-
-- `app`: PHP-FPM Laravel runtime.
-- `nginx`: Nginx with compiled `public/` assets.
-
-Pull request builds run tests and Docker builds, but do not push images.
-
-The manual `Deploy Production` workflow connects to the server over SSH, pulls the selected image tags, starts the Docker Compose production stack, and runs Laravel deployment commands inside the `app` container.
-
-After the production domain setup refreshes `APP_URL`, the workflow rebuilds the Laravel config cache and runs `php artisan telegram:webhook:set` inside the production `app` container. This registers the Telegram bot webhook against the current production URL.
-
-The workflow writes `.deploy.env` on the server with the exact image tags used by the current deployment.
-
-Use `latest` to deploy the newest successful `master` build, or paste a commit SHA to deploy a specific image tag.
-
-## Required GitHub Secrets
-
-Add these in GitHub: `Settings -> Secrets and variables -> Actions -> New repository secret`.
-
-- `DEPLOY_HOST`: server hostname or IP address.
-- `DEPLOY_USERNAME`: SSH username.
-- `DEPLOY_SSH_KEY`: private SSH key (full PEM contents, including `-----BEGIN ...-----` / `-----END ...-----` lines). The matching public key must be in `~/.ssh/authorized_keys` on the server for `DEPLOY_USERNAME`.
-- `DEPLOY_SSH_PASSPHRASE`: optional. Set only if the private key is encrypted with a passphrase.
-- `DEPLOY_PATH`: absolute path to the Laravel project on the server, for example `/var/www/printlab`.
-- `DEPLOY_PORT`: SSH port. Optional if the server uses port `22`.
-- `GHCR_USERNAME`: GitHub username that can read the GHCR package.
-- `GHCR_TOKEN`: GitHub token with package read access.
-- `DEPLOY_DOMAIN`: production domain. Optional, defaults to `printlab.uz`.
-- `LETSENCRYPT_EMAIL`: email for Let's Encrypt notices. Optional, defaults to `admin@printlab.uz`.
-
-## Server Requirements
-
-The server must already have:
-
-- Docker Engine with the Docker Compose plugin.
-- A configured `.env` file in `DEPLOY_PATH`.
-- `DB_PASSWORD` and `MYSQL_ROOT_PASSWORD` set in `.env`.
-- Port `80` available, or `HTTP_PORT` set in `.env`.
-
-The server does not need PHP, Composer, Node, or Nginx installed directly.
-
-The `Deploy Production` workflow automatically runs the domain setup script after the Docker stack is updated. It configures host Nginx + Certbot as a reverse proxy to the Docker `nginx` service on `127.0.0.1:8080`, and sets `APP_URL=https://printlab.uz` plus `HTTP_PORT=127.0.0.1:8080` in the server `.env`.
-
-You can also run the script manually on the server:
+1. Направьте A-запись `printlab.uz` на VPS. Проверьте AAAA, доступ к 80/443 и почтовые записи, если MX ссылается на корневой домен.
+2. Понадобятся Ubuntu, работающий Caddy из Watch Ticket, свободный порт 8082, доступ администратора по SSH на порт 22 и sudo. На Mac нужны Git, OpenSSH и GitHub CLI с правом управления окружениями и секретами PrintLab. Авторизуйтесь через `gh auth login`, если требуется. Проверьте ключ сервера при первом SSH-подключении по отпечатку из панели VPS.
+3. В корне доверенной копии этой ветки выполните команду, заменив адрес на IP сервера.
 
 ```bash
-scp scripts/setup-production-domain.sh user@server:/tmp/setup-production-domain.sh
-ssh user@server
-
-DOMAIN=printlab.uz \
-EMAIL=admin@printlab.uz \
-DEPLOY_PATH=/var/www/printlab \
-bash /tmp/setup-production-domain.sh
+bash scripts/connect-vps.sh vm-user@192.0.2.10
 ```
 
-Alternative domain/TLS setups:
+Скрипт настраивает доступ, установку Docker Compose при необходимости и маршрут Caddy. Код приложения собирает и разворачивает GitHub Actions. В период до первой успешной сборки домен может возвращать 502. Не запускайте прежний установщик Nginx на общем сервере.
 
-- Keep host Nginx + Certbot. This is the recommended single-server setup.
-- Put Caddy or Traefik in Docker for automatic certificates.
-- Use Cloudflare proxy or Cloudflare Tunnel if you do not want to expose the server directly.
+Скрипт генерирует отдельную пару ключей и сохраняет в GitHub Environment `production` три секрета — `PRINTLAB_VPS_HOST`, `PRINTLAB_KNOWN_HOSTS` и `PRINTLAB_VPS_KEY`. Новый environment разрешает только ветку `master`. Для существующего environment сохраняются исходные правила, включая обязательные подтверждения, если они включены. Проверьте ограничения веток и согласований в Settings → Environments → production. Для скачивания образов используется временный GITHUB_TOKEN с правами packages:read. У репозитория должен быть доступ к обоим пакетам GHCR.
 
-## Required Server `.env`
+На VPS ключ может вызвать только установленную команду `/usr/local/sbin/printlab-release`. У пользователя `printlab-deploy` нет доступа к Docker и произвольным командам sudo. Закрытый ключ удаляется с Mac после подключения. Повторный запуск заменит ключ и обновит серверную команду и Compose-файл. Для обычных изменений приложения это не нужно. Изменения самого серверного обработчика, настроек Caddy и Compose требуют повторной настройки инфраструктуры.
 
-Keep the production `.env` only on the server. At minimum, set:
+## Изоляция и данные
 
-```dotenv
-APP_NAME=PrintLab
-APP_ENV=production
-APP_KEY=base64:...
-APP_DEBUG=false
-APP_URL=https://example.com
+- Проект Compose `printlab_vps` хранит файлы в `/opt/printlab-vps`. Серверный файл `.env` создаётся один раз. APP_KEY и пароли MySQL генерируются на сервере. Сохраните резервные копии этого файла, MySQL, storage-data и public-storage-data.
+- База и Redis не публикуют порты. Контейнер Nginx слушает только `127.0.0.1:8082`. Файл `/etc/caddy/Caddyfile.printlab` импортирует штатный Caddyfile Watch Ticket. Для запуска и reload Caddy используется systemd drop-in `80-printlab.conf`. Порты 8080 и 8081 остаются у Watch Ticket.
+- В новую базу загружается стартовый каталог один раз, без тестового администратора. Существующие данные и ключи сохраняются. Миграции должны быть совместимы с предыдущей версией приложения.
+- Для Telegram при необходимости внесите токен отдельного бота PrintLab в `TELEGRAM_BOT_TOKEN`, его имя в `TELEGRAM_BOT_USERNAME` и включите `TELEGRAM_MINI_APP_ENABLED=true` в серверном .env. При следующем релизе будет зарегистрирован webhook. В BotFather укажите https://printlab.uz/ru/mini-app. Ключ OpenAI также задаётся на сервере. Не используйте токен Watch Ticket.
 
-DB_CONNECTION=mysql
-DB_DATABASE=printlab
-DB_USERNAME=printlab
-DB_PASSWORD=change-me
-MYSQL_ROOT_PASSWORD=change-root-password
+## Проверка и восстановление
 
-CACHE_STORE=file
-SESSION_DRIVER=file
-QUEUE_CONNECTION=database
-REDIS_CLIENT=phpredis
+В pull request выполняются тесты, сборка образов и проверка страниц через Docker Compose. Публикация образов и релиз из PR отключены. После push в master оба задания должны завершиться успешно. Релиз проверяет актуальность SHA ветки после входа в очередь, скачивает образы по SHA, выполняет миграции, обновляет контейнеры и проверяет /ru, локальный HTTPS /up и публичный /up. Деплои выполняются по очереди.
 
-TELEGRAM_BOT_USERNAME=PrintLabUzBot
-TELEGRAM_BOT_TOKEN=123456:replace-with-production-token
-TELEGRAM_WEBHOOK_SECRET=replace-with-random-secret
-TELEGRAM_AUTH_DRIVER=http
-TELEGRAM_LOGIN_TOKEN_TTL=300
-```
+При ошибке запуска контейнеров или внутренней проверки скрипт пробует восстановить предыдущие образы, если они есть. Ошибки внешнего запроса с runner фиксируются в Actions. Миграции БД не откатываются. Резервный запуск через Actions → Deploy Production на master принимает полный SHA ранее опубликованной сборки. Если подключили VPS после merge, повторите неудавшееся задание деплоя в Actions.
 
-Generate `APP_KEY` once with:
+Для диагностики на VPS используйте команды ниже.
 
 ```bash
-docker compose -f docker-compose.prod.yml exec app php artisan key:generate --show
+sudo docker compose -p printlab_vps --env-file /opt/printlab-vps/.env --env-file /opt/printlab-vps/.deploy.env -f /opt/printlab-vps/compose.yml ps
+sudo journalctl -u caddy -n 50 --no-pager
+curl -fsS https://printlab.uz/up
 ```
 
-The workflow does not upload `.env`, `.env.*`, `node_modules`, `vendor`, or runtime storage files. Runtime uploads and Laravel storage are kept in the `storage-data` Docker volume.
-
-To manage the production stack manually on the server, use both env files:
-
-```bash
-docker compose --env-file .env --env-file .deploy.env -f docker-compose.prod.yml ps
-docker compose --env-file .env --env-file .deploy.env -f docker-compose.prod.yml logs -f
-```
+Файл .deploy.env появляется после первой успешной локальной проверки. До неё список контейнеров доступен через `sudo docker ps -a --filter label=com.docker.compose.project=printlab_vps`.
