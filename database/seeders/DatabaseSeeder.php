@@ -15,12 +15,14 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        User::query()->firstOrCreate([
-            'email' => 'admin@printlab.test',
-        ], [
-            'name' => 'Admin',
-            'password' => Hash::make('password'),
-        ]);
+        if (app()->environment(['local', 'testing'])) {
+            User::query()->firstOrCreate([
+                'email' => 'admin@printlab.test',
+            ], [
+                'name' => 'Admin',
+                'password' => Hash::make('password'),
+            ]);
+        }
 
         $category = Category::query()->updateOrCreate([
             'slug' => 'typography',
