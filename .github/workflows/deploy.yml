@@ -1,192 +1,59 @@
 name: Deploy Production
 
 on:
+  workflow_call:
+    inputs:
+      image_tag:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       image_tag:
-        description: GHCR image tag to deploy. Use "latest" after the master build finishes, or a commit SHA tag.
-        required: true
-        default: latest
-
-concurrency:
-  group: production-deploy
-  cancel-in-progress: false
+        description: Full SHA of a published image pair. Leave blank for this master commit.
+        required: false
+        type: string
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     name: Deploy Docker stack
+    environment: production
     runs-on: ubuntu-latest
-
-    env:
-      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-      DEPLOY_USERNAME: ${{ secrets.DEPLOY_USERNAME }}
-      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
-      GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
-      GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
-      DEPLOY_DOMAIN: ${{ secrets.DEPLOY_DOMAIN || 'printlab.uz' }}
-      LETSENCRYPT_EMAIL: ${{ secrets.LETSENCRYPT_EMAIL || 'admin@printlab.uz' }}
+    timeout-minutes: 30
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Resolve image names
-        id: images
+      - name: Select published release
+        id: release
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
         run: |
-          repository="${GITHUB_REPOSITORY,,}"
-          tag="${{ inputs.image_tag }}"
-          echo "app=ghcr.io/${repository}/app:${tag}" >> "$GITHUB_OUTPUT"
-          echo "nginx=ghcr.io/${repository}/nginx:${tag}" >> "$GITHUB_OUTPUT"
-
-      - name: Configure SSH
-        run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-
-          # Robust ssh-keyscan with retries; tolerates short network blips.
-          for attempt in 1 2 3 4 5; do
-            if ssh-keyscan -p "${DEPLOY_PORT}" -T 15 -t rsa,ecdsa,ed25519 "${DEPLOY_HOST}" >> ~/.ssh/known_hosts 2>/dev/null; then
-              break
-            fi
-            echo "ssh-keyscan attempt ${attempt} failed, retrying..."
-            sleep 5
-          done
-          chmod 644 ~/.ssh/known_hosts
-
-          cat >> ~/.ssh/config <<EOF
-          Host deploy-target
-            HostName ${DEPLOY_HOST}
-            User ${DEPLOY_USERNAME}
-            Port ${DEPLOY_PORT}
-            IdentityFile ~/.ssh/deploy_key
-            IdentitiesOnly yes
-            ServerAliveInterval 30
-            ServerAliveCountMax 6
-            ConnectTimeout 30
-            ConnectionAttempts 5
-            TCPKeepAlive yes
-            ControlMaster auto
-            ControlPath ~/.ssh/cm-%r@%h:%p
-            ControlPersist 10m
-          EOF
-          chmod 600 ~/.ssh/config
-
-      - name: Probe connectivity
-        run: |
-          for attempt in 1 2 3 4 5; do
-            if ssh deploy-target 'echo connected && uname -a'; then
+          set -euo pipefail
+          [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "Expected a full commit SHA"; exit 1; }
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$IMAGE_TAG" == "$GITHUB_SHA" ]]
+            current=$(git ls-remote --exit-code origin refs/heads/master | cut -f1)
+            if [[ "$current" != "$GITHUB_SHA" ]]; then
+              echo "Skipping superseded release $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
-            echo "ssh probe attempt ${attempt} failed, retrying..."
-            sleep 10
-          done
-          echo "Could not reach the server over SSH" >&2
-          exit 1
-
-      - name: Upload production files
-        run: |
-          ssh deploy-target "mkdir -p '${DEPLOY_PATH}/scripts'"
-          scp docker-compose.prod.yml deploy-target:"${DEPLOY_PATH}/docker-compose.prod.yml"
-          scp scripts/setup-production-domain.sh deploy-target:"${DEPLOY_PATH}/scripts/setup-production-domain.sh"
-          ssh deploy-target "chmod +x '${DEPLOY_PATH}/scripts/setup-production-domain.sh'"
-
-      - name: Build remote deploy script
-        env:
-          PRINTLAB_APP_IMAGE: ${{ steps.images.outputs.app }}
-          PRINTLAB_NGINX_IMAGE: ${{ steps.images.outputs.nginx }}
-        run: |
-          cat > /tmp/remote-deploy.sh <<'OUTER'
-          #!/usr/bin/env bash
-          set -Eeuo pipefail
-          set -x
-
-          : "${DEPLOY_PATH:?DEPLOY_PATH not set}"
-          : "${GHCR_TOKEN:?GHCR_TOKEN not set}"
-          : "${GHCR_USERNAME:?GHCR_USERNAME not set}"
-          : "${PRINTLAB_APP_IMAGE:?PRINTLAB_APP_IMAGE not set}"
-          : "${PRINTLAB_NGINX_IMAGE:?PRINTLAB_NGINX_IMAGE not set}"
-
-          cd "${DEPLOY_PATH}"
-          ls -la
-          if [[ ! -f .env ]]; then
-              echo "FATAL: ${DEPLOY_PATH}/.env is missing. Create it on the server before deploying." >&2
-              exit 10
           fi
+          echo "sha=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
 
-          echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USERNAME}" --password-stdin
-
-          printf '%s\n' \
-              "PRINTLAB_APP_IMAGE=${PRINTLAB_APP_IMAGE}" \
-              "PRINTLAB_NGINX_IMAGE=${PRINTLAB_NGINX_IMAGE}" \
-              > .deploy.env
-
-          dc() {
-              docker compose --env-file .env --env-file .deploy.env -f docker-compose.prod.yml "$@"
-          }
-
-          dc pull
-          dc up -d mysql redis
-
-          # Ensure Laravel storage subdirs exist inside the named volume
-          # with www-data ownership. Idempotent — safe to run on every deploy.
-          dc run --rm --user root --no-deps --entrypoint sh app -c '
-            set -e
-            mkdir -p \
-              storage/app/public \
-              storage/app/private \
-              storage/framework/cache/data \
-              storage/framework/sessions \
-              storage/framework/views \
-              storage/logs \
-              bootstrap/cache
-            chown -R www-data:www-data storage bootstrap/cache
-            chmod -R ug+rwX storage bootstrap/cache
-          '
-
-          dc run --rm app php artisan package:discover --ansi
-          dc run --rm app php artisan migrate --force
-          dc run --rm app php artisan storage:link --force
-          dc up -d app nginx queue
-          dc exec -T app php artisan optimize:clear
-          dc exec -T app php artisan config:cache
-          dc exec -T app php artisan route:cache
-          dc exec -T app php artisan view:cache
-          docker image prune -f
-
-          DOMAIN="${DEPLOY_DOMAIN}" \
-          EMAIL="${LETSENCRYPT_EMAIL}" \
-          DEPLOY_PATH="${DEPLOY_PATH}" \
-              bash scripts/setup-production-domain.sh
-
-          dc exec -T app php artisan config:cache
-          dc exec -T app php artisan telegram:webhook:set
-          OUTER
-          chmod +x /tmp/remote-deploy.sh
-
-      - name: Deploy on server
+      - name: Deploy via SSH and check health
+        if: steps.release.outputs.sha != ''
         env:
-          PRINTLAB_APP_IMAGE: ${{ steps.images.outputs.app }}
-          PRINTLAB_NGINX_IMAGE: ${{ steps.images.outputs.nginx }}
-        run: |
-          scp /tmp/remote-deploy.sh deploy-target:/tmp/remote-deploy.sh
-          ssh deploy-target \
-              "DEPLOY_PATH='${DEPLOY_PATH}' \
-               GHCR_TOKEN='${GHCR_TOKEN}' \
-               GHCR_USERNAME='${GHCR_USERNAME}' \
-               PRINTLAB_APP_IMAGE='${PRINTLAB_APP_IMAGE}' \
-               PRINTLAB_NGINX_IMAGE='${PRINTLAB_NGINX_IMAGE}' \
-               DEPLOY_DOMAIN='${DEPLOY_DOMAIN}' \
-               LETSENCRYPT_EMAIL='${LETSENCRYPT_EMAIL}' \
-               bash /tmp/remote-deploy.sh"
-
-      - name: Cleanup SSH
-        if: always()
-        run: |
-          ssh -O exit deploy-target 2>/dev/null || true
-          rm -f ~/.ssh/deploy_key ~/.ssh/config ~/.ssh/known_hosts
+          IMAGE_TAG: ${{ steps.release.outputs.sha }}
+          PRINTLAB_VPS_HOST: ${{ secrets.PRINTLAB_VPS_HOST }}
+          PRINTLAB_VPS_KEY: ${{ secrets.PRINTLAB_VPS_KEY }}
+          PRINTLAB_KNOWN_HOSTS: ${{ secrets.PRINTLAB_KNOWN_HOSTS }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: bash scripts/deploy-production.sh
