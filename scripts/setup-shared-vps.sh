@@ -82,15 +82,8 @@ install -m 600 docker-compose.prod.yml "$base/compose.yml"
 install -m 700 release-production.sh "$entry"
 
 # Keep the Watch Ticket Caddyfile independent of PrintLab across future WT releases.
-if [[ ! -e $unit && ! -e $front ]]; then
-    grep -Fq 'printlab.uz' /etc/caddy/Caddyfile && fail 'Existing PrintLab route'
-    systemctl cat caddy.service > "$base/original-unit.txt"
-    for op in ExecStart ExecReload; do
-        line=$(grep "^$op=" "$base/original-unit.txt" || true)
-        [[ $line == "$op=/usr/bin/caddy "* && $line == *"--config /etc/caddy/Caddyfile"* && $line != *$'\n'* && $line != *\\ ]] ||
-            fail "Custom Caddy unit, check $op"
-    done
-    cat > "$base/new-front" <<'CADDY'
+# www.printlab.uz has a DNS record too, so it gets a certificate and a permanent redirect.
+cat > "$base/front.next" <<'CADDY'
 # Managed by PrintLab
 import /etc/caddy/Caddyfile
 
@@ -100,7 +93,20 @@ printlab.uz {
         header_up -X-Forwarded-Port
     }
 }
+
+www.printlab.uz {
+    redir https://printlab.uz{uri} permanent
+}
 CADDY
+if [[ ! -e $unit && ! -e $front ]]; then
+    grep -Fq 'printlab.uz' /etc/caddy/Caddyfile && fail 'Existing PrintLab route'
+    systemctl cat caddy.service > "$base/original-unit.txt"
+    for op in ExecStart ExecReload; do
+        line=$(grep "^$op=" "$base/original-unit.txt" || true)
+        [[ $line == "$op=/usr/bin/caddy "* && $line == *"--config /etc/caddy/Caddyfile"* && $line != *$'\n'* && $line != *\\ ]] ||
+            fail "Custom Caddy unit, check $op"
+    done
+    cp "$base/front.next" "$base/new-front"
     {
         printf '%s\n' '# Managed by PrintLab' '[Service]' 'ExecStart=' 'ExecReload='
         sed -nE '/^Exec(Start|Reload)=/s@/etc/caddy/Caddyfile@/etc/caddy/Caddyfile.printlab@p' "$base/original-unit.txt"
@@ -118,6 +124,18 @@ CADDY
     fi
 else
     cmp -s "$base/new-unit" "$unit" && cmp -s "$base/new-front" "$front" || fail 'Unexpected Caddy override'
+    # Upgrade a front file this script wrote earlier, keeping the old one on any failure.
+    if ! cmp -s "$base/front.next" "$front"; then
+        cp "$front" "$base/front.previous"
+        install -m 644 "$base/front.next" "$front"
+        if ! (cd / && runuser -u caddy -- caddy validate --config "$front" --adapter caddyfile) ||
+            ! systemctl reload caddy; then
+            install -m 644 "$base/front.previous" "$front"
+            systemctl reload caddy
+            fail 'Caddy update failed, previous PrintLab route restored'
+        fi
+        cp "$base/front.next" "$base/new-front"
+    fi
 fi
 
 # The key cannot request a shell, an arbitrary sudo command or the Docker socket.
