@@ -13,6 +13,8 @@ class GeneratedPrintController extends Controller
 {
     public function store(StoreGeneratedPrintRequest $request, CreateGeneratedPrintUseCase $useCase): JsonResponse
     {
+        abort_unless(config('printlab.ai_enabled'), 404);
+
         try {
             $generatedPrint = $useCase->execute(
                 prompt: $request->string('prompt')->toString(),
