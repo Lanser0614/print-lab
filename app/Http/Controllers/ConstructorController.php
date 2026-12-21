@@ -28,6 +28,8 @@ class ConstructorController extends Controller
 
     public function aiStudio(Request $request, string $locale, Product $product): View
     {
+        abort_unless(config('printlab.ai_enabled'), 404);
+
         return $this->renderConstructor($request, $product, 'constructor.ai-studio');
     }
 
@@ -38,6 +40,8 @@ class ConstructorController extends Controller
 
     public function miniAppAiStudio(Request $request, string $locale, Product $product): View|RedirectResponse
     {
+        abort_unless(config('printlab.ai_enabled'), 404);
+
         return $this->renderMiniApp($request, $product, 'constructor.ai-studio');
     }
 

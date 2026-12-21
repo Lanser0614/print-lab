@@ -107,7 +107,9 @@
                             <strong>{{ $product->localizedName() }}</strong>
                             <span class="mini-price">{{ number_format($product->base_price + $variant->price_modifier, 0, '.', ' ') }} UZS</span>
                             <a class="mini-btn" href="{{ route('mini-app.editor', $params, false) }}">{{ __('site.mini_create') }}</a>
-                            <a class="mini-btn secondary" href="{{ route('mini-app.ai-studio', $params, false) }}">AI Studio</a>
+                            @if(config('printlab.ai_enabled'))
+                                <a class="mini-btn secondary" href="{{ route('mini-app.ai-studio', $params, false) }}">AI Studio</a>
+                            @endif
                         </article>
                     @empty
                         <p class="mini-muted">{{ __('site.mini_no_products') }}</p>

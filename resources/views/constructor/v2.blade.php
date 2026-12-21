@@ -1226,7 +1226,7 @@ body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px);
       <button class="v2-tool-tab" type="button" onclick="addText()"><strong>T</strong>{{ __('site.constructor_text') }}</button>
       <button class="v2-tool-tab" type="button" onclick="addShape('rect')"><strong>□</strong>{{ __('site.constructor_shape') }}</button>
     </div>
-    <div class="v2-left-section" id="desktopAiPrintMount">
+    <div class="v2-left-section" id="desktopAiPrintMount" @unless(config('printlab.ai_enabled')) style="display:none" @endunless>
       <div class="ai-print-panel" id="aiPrintPanel" data-ai-generate-route="/api/generated-prints">
         <div class="ai-print-head">
           <div class="ai-print-title">{{ __('site.constructor_ai_print') }}</div>
@@ -1249,7 +1249,9 @@ body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px);
           <span id="aiReferencePreviewText">{{ __('site.constructor_ai_reference_loaded') }}</span>
         </div>
         <button class="btn btn-primary ai-generate-btn" id="aiGenerateBtn" type="button" onclick="handleAiGenerate()" disabled>{{ __('site.constructor_ai_generate') }}</button>
+        @if (config('printlab.ai_enabled'))
         <a class="btn btn-ghost ai-studio-link" href="{{ route($miniApp ? 'mini-app.ai-studio' : 'ai-studio.show', ['product' => $product, 'variant' => $variant->id, 'side' => $side], !$miniApp) }}">{{ __('site.ai_studio_short_link') }}</a>
+        @endif
         <div class="external-ai-panel">
           <div class="external-ai-title">{{ __('site.constructor_external_ai_title') }}</div>
           <div class="ai-print-message" id="externalAiMessage">{{ __('site.constructor_external_ai_hint') }}</div>
@@ -1417,7 +1419,7 @@ body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px);
   <button class="mobile-tab-btn edit-action" id="mTabLayers" onclick="mobileSwitchTab('layers')">
     <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>{{ __('site.constructor_layers') }}
   </button>
-  <button class="mobile-tab-btn mobile-ai-print-featured" id="mTabAi" onclick="mobileSwitchTab('ai')">
+  <button class="mobile-tab-btn mobile-ai-print-featured" id="mTabAi" onclick="mobileSwitchTab('ai')" @unless(config('printlab.ai_enabled')) style="display:none" @endunless>
     <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4Q9 12 2 13q7 1 8 9 1-8 8-9-7-1-8-9ZM19 2v6m-3-3h6"/></svg>{{ __('site.constructor_ai_print') }}
   </button>
   <button class="mobile-tab-btn mobile-add-fab" onclick="toggleAddMenu()">
