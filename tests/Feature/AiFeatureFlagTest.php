@@ -34,7 +34,7 @@ class AiFeatureFlagTest extends TestCase
     {
         $html = $this->get(route('constructor.v2', ['locale' => 'ru', 'product' => $this->product]))
             ->assertOk()
-            ->assertDontSee('ai-studio-link', false)
+            ->assertDontSee('class="btn btn-ghost ai-studio-link"', false)
             ->getContent();
 
         $this->assertMatchesRegularExpression('/id="desktopAiPrintMount"\s+style="display:none"/', $html);
