@@ -58,6 +58,14 @@
         .mini-nav a { min-height: 48px; display: grid; justify-items: center; align-content: center; gap: 3px; border-radius: 12px; font-size: 10px; color: #61656e; font-weight: 650; }
         .mini-nav a[aria-current] { background: #fff0f1; color: #d60511; }
         .mini-nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+        .mini-drafts { display: grid; gap: 10px; margin-bottom: 20px; }
+        .mini-draft { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px; background: white; border: 1px solid #e8e9ed; border-radius: 16px; }
+        .mini-draft img, .mini-draft .mini-draft-thumb { width: 72px; height: 72px; object-fit: contain; border-radius: 10px; background: #f3f4f6; }
+        .mini-draft strong { display: block; font-size: 14px; overflow-wrap: anywhere; }
+        .mini-draft .mini-muted { margin: 2px 0 8px; font-size: 12px; }
+        .mini-draft-actions { display: flex; gap: 6px; }
+        .mini-draft-actions form { margin: 0; }
+        .mini-draft-actions .mini-btn { min-height: 34px; padding: 6px 12px; font-size: 13px; border: 0; cursor: pointer; font-family: inherit; }
         a:focus-visible { outline: 2px solid #e30613; outline-offset: 2px; }
         @media (max-width: 360px) { .mini-content { padding-inline: 12px; } .mini-grid { gap: 8px; } .mini-card { padding: 8px; } .mini-hero { padding: 16px 12px; } }
     </style>
@@ -87,6 +95,36 @@
             </section>
         @elseif($screen === 'catalog' || $screen === 'studio')
             <h1>{{ $tabs[$screen]['label'] }}</h1>
+            @if($screen === 'studio')
+                @if($drafts->isNotEmpty())
+                    <section class="mini-section" aria-labelledby="mini-drafts-title">
+                        <div class="mini-section-title"><h2 id="mini-drafts-title">{{ __('site.drafts_title') }}</h2></div>
+                        <div class="mini-drafts">
+                            @foreach($drafts as $draft)
+                                <article class="mini-draft">
+                                    @if($draft->preview_url)
+                                        <img loading="lazy" src="{{ $draft->preview_url }}" alt="">
+                                    @else
+                                        <span class="mini-draft-thumb" aria-hidden="true"></span>
+                                    @endif
+                                    <div>
+                                        <strong>{{ $draft->displayTitle() }}</strong>
+                                        <p class="mini-muted">{{ __('site.drafts_updated', ['date' => $draft->updated_at->format('d.m.Y H:i')]) }}</p>
+                                        <div class="mini-draft-actions">
+                                            <a class="mini-btn" href="{{ route('mini-app.editor', $draft->editorParameters(), false) }}">{{ __('site.drafts_open') }}</a>
+                                            <form method="POST" action="{{ route('design-drafts.destroy', $draft, false) }}" onsubmit="return confirm(@js(__('site.drafts_delete_confirm')))">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="mini-btn secondary">{{ __('site.drafts_delete') }}</button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </article>
+                            @endforeach
+                        </div>
+                    </section>
+                @endif
+            @endif
             <p class="mini-muted">{{ __('site.mini_select_product') }}</p>
         @endif
 
@@ -137,6 +175,34 @@
                 <p class="mini-muted">{{ $isDemo ? __('site.mini_demo') : 'Telegram' }}</p>
                 <a class="mini-btn secondary" href="{{ $tabUrl('orders') }}">{{ __('site.mini_orders') }}</a>
             </article>
+            @if($drafts->isNotEmpty())
+                <section class="mini-section" aria-labelledby="mini-drafts-title">
+                    <div class="mini-section-title"><h2 id="mini-drafts-title">{{ __('site.drafts_title') }}</h2></div>
+                    <div class="mini-drafts">
+                        @foreach($drafts as $draft)
+                            <article class="mini-draft">
+                                @if($draft->preview_url)
+                                    <img loading="lazy" src="{{ $draft->preview_url }}" alt="">
+                                @else
+                                    <span class="mini-draft-thumb" aria-hidden="true"></span>
+                                @endif
+                                <div>
+                                    <strong>{{ $draft->displayTitle() }}</strong>
+                                    <p class="mini-muted">{{ __('site.drafts_updated', ['date' => $draft->updated_at->format('d.m.Y H:i')]) }}</p>
+                                    <div class="mini-draft-actions">
+                                        <a class="mini-btn" href="{{ route('mini-app.editor', $draft->editorParameters(), false) }}">{{ __('site.drafts_open') }}</a>
+                                        <form method="POST" action="{{ route('design-drafts.destroy', $draft, false) }}" onsubmit="return confirm(@js(__('site.drafts_delete_confirm')))">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="mini-btn secondary">{{ __('site.drafts_delete') }}</button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </article>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
         @endif
     </main>
     <nav class="mini-nav" aria-label="{{ __('site.pwa_nav_label') }}">

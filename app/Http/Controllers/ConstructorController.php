@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\DesignDraft;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use App\Models\ProductVariant;
@@ -62,6 +63,11 @@ class ConstructorController extends Controller
 
     private function renderConstructor(Request $request, Product $product, string $view): View
     {
+        $draft = $this->resolveDraft($request, $product);
+        if ($draft?->product_variant_id && ! $request->filled('variant')) {
+            $request->query->set('variant', $draft->product_variant_id);
+        }
+
         $variant = $this->resolveVariant($request, $product);
         $side = $request->string('side', 'front')->toString();
 
@@ -80,7 +86,25 @@ class ConstructorController extends Controller
             'variant' => $variant,
             'printArea' => $printArea,
             'side' => $side,
+            'draft' => $draft,
         ]);
+    }
+
+    private function resolveDraft(Request $request, Product $product): ?DesignDraft
+    {
+        $draftId = $request->integer('draft');
+        $user = $request->user();
+
+        if ($draftId <= 0 || $user === null) {
+            return null;
+        }
+
+        // Only the owner's draft for this same product can be opened.
+        return DesignDraft::query()
+            ->whereKey($draftId)
+            ->where('user_id', $user->id)
+            ->where('product_id', $product->id)
+            ->first();
     }
 
     private function resolveVariant(Request $request, Product $product): ProductVariant

@@ -40,3 +40,13 @@ curl -fsS https://printlab.uz/up
 ```
 
 Файл .deploy.env появляется после первой успешной локальной проверки. До неё список контейнеров доступен через `sudo docker ps -a --filter label=com.docker.compose.project=printlab_vps`.
+
+## Доступ к админке
+
+Админ входит в `/admin` по email и паролю. Создать админа или сменить ему пароль можно на VPS. Пароль команда спрашивает в терминале, в историю shell он не попадает.
+
+```bash
+sudo docker compose -p printlab_vps --env-file /opt/printlab-vps/.env --env-file /opt/printlab-vps/.deploy.env -f /opt/printlab-vps/compose.yml exec app php artisan printlab:admin you@example.com --name="Имя"
+```
+
+Снять права: та же команда с `--revoke`. Список `FILAMENT_ADMIN_EMAILS` в `.env` тоже даёт доступ, но аккаунт с паролем для него всё равно нужно создать этой командой.

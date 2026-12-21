@@ -438,6 +438,74 @@
     text-align: center;
 }
 
+.pl-account-section + .pl-account-section {
+    margin-top: 32px;
+}
+
+.pl-account-flash {
+    margin: 0 0 14px;
+    color: var(--gray-500);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.pl-account-empty--compact {
+    min-height: 140px;
+}
+
+.pl-account-draft img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: contain;
+    border-radius: 6px;
+    background: #f3f4f6;
+}
+
+.pl-account-draft__actions {
+    display: flex;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 14px;
+}
+
+.pl-account-draft__actions form {
+    margin: 0;
+}
+
+.pl-account-draft__open,
+.pl-account-draft__delete {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    border-radius: 6px;
+    padding: 0 14px;
+    font-size: 13px;
+    font-weight: 900;
+    cursor: pointer;
+}
+
+.pl-account-draft__open {
+    background: var(--black);
+    color: #ffffff;
+}
+
+.pl-account-draft__open:hover {
+    background: var(--red);
+}
+
+.pl-account-draft__delete {
+    border: 1px solid var(--gray-200);
+    background: #ffffff;
+    color: var(--gray-500);
+}
+
+.pl-account-draft__delete:hover {
+    border-color: var(--red);
+    color: var(--red);
+}
+
 .pl-account-empty p {
     margin: 0;
     color: var(--gray-500);

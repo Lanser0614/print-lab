@@ -73,6 +73,45 @@
             </form>
         </section>
 
+        <section class="pl-container pl-account-section" id="drafts">
+            <div class="pl-section-head">
+                <h2>{{ __('site.drafts_title') }}</h2>
+            </div>
+
+            @if (session('status'))
+                <p class="pl-account-flash" role="status">{{ session('status') }}</p>
+            @endif
+
+            @if ($drafts->isEmpty())
+                <div class="pl-account-empty pl-account-empty--compact">
+                    <p>{{ __('site.drafts_none') }}</p>
+                    <a href="{{ route('catalog.index') }}">{{ __('auth.to_catalog') }}</a>
+                </div>
+            @else
+                <div class="pl-account-orders">
+                    @foreach ($drafts as $draft)
+                        <article class="pl-account-order pl-account-draft">
+                            @if ($draft->preview_url)
+                                <img src="{{ $draft->preview_url }}" alt="" loading="lazy">
+                            @endif
+                            <div class="pl-account-order__body">
+                                <strong>{{ $draft->displayTitle() }}</strong>
+                            </div>
+                            <p>{{ __('site.drafts_updated', ['date' => $draft->updated_at->format('d.m.Y H:i')]) }}</p>
+                            <div class="pl-account-draft__actions">
+                                <a href="{{ route('constructor.show', $draft->editorParameters()) }}" class="pl-account-draft__open">{{ __('site.drafts_open') }}</a>
+                                <form method="POST" action="{{ route('design-drafts.destroy', $draft) }}" onsubmit="return confirm(@js(__('site.drafts_delete_confirm')))">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="pl-account-draft__delete">{{ __('site.drafts_delete') }}</button>
+                                </form>
+                            </div>
+                        </article>
+                    @endforeach
+                </div>
+            @endif
+        </section>
+
         <section class="pl-container pl-account-section">
             <div class="pl-section-head">
                 <h2>{{ __('auth.my_orders') }}</h2>

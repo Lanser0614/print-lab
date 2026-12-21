@@ -17,6 +17,10 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
+        if ($this->is_admin) {
+            return true;
+        }
+
         $email = strtolower((string) $this->email);
 
         if ($email === '') {
@@ -49,12 +53,18 @@ class User extends Authenticatable implements FilamentUser
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_admin' => 'boolean',
         ];
     }
 
     public function orderRequests(): HasMany
     {
         return $this->hasMany(OrderRequest::class);
+    }
+
+    public function designDrafts(): HasMany
+    {
+        return $this->hasMany(DesignDraft::class);
     }
 
     public function telegramLoginTokens(): HasMany

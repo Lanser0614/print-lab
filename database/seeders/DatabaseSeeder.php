@@ -21,7 +21,7 @@ class DatabaseSeeder extends Seeder
             ], [
                 'name' => 'Admin',
                 'password' => Hash::make('password'),
-            ]);
+            ])->forceFill(['is_admin' => true])->save();
         }
 
         $category = Category::query()->updateOrCreate([
@@ -185,15 +185,15 @@ class DatabaseSeeder extends Seeder
             'color' => 'white',
             'size' => null,
         ], [
-            'mockup_front_path' => 'images/Mug/front.jpg',
-            'mockup_back_path' => 'images/Mug/back.jpeg',
+            'mockup_front_path' => '/mockups/mugs/white-front.png',
+            'mockup_back_path' => '/mockups/mugs/white-back.png',
             'price_modifier' => 0,
             'is_active' => true,
         ]);
 
         $mugVariant->update([
-            'mockup_front_path' => 'images/Mug/front.jpg',
-            'mockup_back_path' => 'images/Mug/back.jpeg',
+            'mockup_front_path' => '/mockups/mugs/white-front.png',
+            'mockup_back_path' => '/mockups/mugs/white-back.png',
         ]);
 
         ProductPrintArea::query()->firstOrCreate([

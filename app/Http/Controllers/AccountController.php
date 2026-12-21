@@ -16,8 +16,14 @@ class AccountController extends Controller
             ->orderByDesc('created_at')
             ->get();
 
+        $drafts = $request->user()->designDrafts()
+            ->with('product')
+            ->latest('updated_at')
+            ->get();
+
         return view('account.index', [
             'orderRequests' => $orderRequests,
+            'drafts' => $drafts,
             'user' => $request->user(),
         ]);
     }

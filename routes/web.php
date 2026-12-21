@@ -8,6 +8,7 @@ use App\Http\Controllers\PrintController;
 use App\Exceptions\AiImageGenerationFailed;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\DesignDraftController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ConstructorController;
 use App\Http\Controllers\OrderRequestController;
@@ -97,10 +98,19 @@ Route::prefix('{locale}')
         });
     });
 
+Route::middleware(['auth', 'throttle:60,1'])
+    ->prefix('api/design-drafts')
+    ->name('design-drafts.')
+    ->group(function (): void {
+        Route::post('/', [DesignDraftController::class, 'store'])->name('store');
+        Route::put('/{draft}', [DesignDraftController::class, 'update'])->name('update');
+        Route::delete('/{draft}', [DesignDraftController::class, 'destroy'])->name('destroy');
+    });
+
 Route::post('/telegram/webhook', [TelegramWebhookController::class, 'handle'])
     ->name('telegram.webhook');
 
-Route::middleware('auth')
+Route::middleware(['auth', 'can:access-admin'])
     ->prefix('admin/downloads')
     ->name('admin.downloads.')
     ->group(function (): void {

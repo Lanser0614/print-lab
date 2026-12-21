@@ -52,7 +52,14 @@
             'generatePrint' => url('/api/generated-prints'),
             'storeOrderRequest' => route('order-requests.store'),
             'success' => $miniApp ? route('mini-app.show', ['screen' => 'orders'], false) : route('home'),
+            'drafts' => url('/api/design-drafts'),
+            'login' => route('login'),
         ],
+        'isAuthenticated' => auth()->check(),
+        'draft' => isset($draft) && $draft ? [
+            'id' => $draft->id,
+            'sides' => $draft->sides,
+        ] : null,
         'delivery' => [
             'city' => 'Tashkent',
             'center' => ['lat' => 41.2995, 'lng' => 69.2401],
@@ -1179,6 +1186,7 @@ body.constructor-mini-app .add-menu { max-width: calc(min(100vw, 560px) - 24px);
     <button type="button" id="editorUndo" class="undo-btn" disabled aria-label="{{ __('site.constructor_undo') }}" onclick="undo()" title="{{ __('site.constructor_undo') }}"><svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5 3 11l6 6M3 11h11q7 0 7 8"/></svg></button>
     <button class="add-btn" onclick="toggleAddMenu()" title="{{ __('site.constructor_add') }}">+</button>
     <button type="button" id="editorRedo" class="undo-btn" disabled aria-label="{{ __('site.constructor_redo') }}" onclick="redo()" title="{{ __('site.constructor_redo') }}"><svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 6 6-6 6m6-6H10q-7 0-7 8"/></svg></button>
+    <button type="button" id="editorSaveDraft" class="undo-btn" aria-label="{{ __('site.drafts_save') }}" onclick="saveDraftToServer()" title="{{ __('site.drafts_save') }}"><svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12q1 0 1 1v17l-7-4-7 4V4q0-1 1-1Z"/></svg></button>
   </div>
   <div class="header-right">
     <button class="btn btn-primary" onclick="openOrderDialog()">{{ __('site.editor_review') }}</button>
@@ -3268,6 +3276,25 @@ function collectLayerAssets(layerList) {
     }));
 }
 
+// Images reopened from a saved draft are files, not data URLs; the order still
+// needs their originals, so fetch them back as data URLs.
+async function collectLayerAssetsForOrder(layerList) {
+  const assets = collectLayerAssets(layerList);
+  for (const layer of layerList) {
+    if (layer.type !== 'image' || !layer.src || !layer.src.startsWith('/storage/design-drafts/')) continue;
+    try {
+      assets.push({
+        layer_id: String(layer.id),
+        file_name: layer.originalFileName || layer.name || 'image.png',
+        data: await imageUrlToDataUrl(layer.src),
+      });
+    } catch (_) {
+      // The print image is rendered from the canvas, so a missing original does not block the order.
+    }
+  }
+  return assets;
+}
+
 async function getLayersForOrderSide(side) {
   const currentSide = constructorConfig.printArea?.side || 'front';
   if (side === currentSide) {
@@ -3337,7 +3364,7 @@ async function buildOrderDesigns() {
       },
       preview_image: await getFullDataUrlForSideLayers(side, layerList),
       print_image: getPrintOnlyDataUrlForLayers(layerList, side),
-      assets: collectLayerAssets(layerList),
+      assets: await collectLayerAssetsForOrder(layerList),
     });
   }
 
@@ -3594,6 +3621,7 @@ async function sendOrder(payload, err) {
   }
 
   clearConstructorDrafts();
+  setActiveServerDraftId(null);
   window.location.href = constructorConfig.routes.success;
 }
 
@@ -3727,11 +3755,162 @@ document.getElementById('orderForm').addEventListener('submit', submitOrderReque
 document.getElementById('sideName').textContent = document.getElementById('sideSelect').selectedOptions[0].textContent;
 loadProductMockup();
 resizeCanvas();
+// ============================================================
+// SERVER DRAFTS (saved to the user's account)
+// ============================================================
+function activeServerDraftKey() {
+  return 'printlab.activeServerDraft:' + (constructorConfig.product?.id || 'product');
+}
+
+function getActiveServerDraftId() {
+  try { return Number(sessionStorage.getItem(activeServerDraftKey())) || null; } catch (_) { return null; }
+}
+
+function setActiveServerDraftId(id) {
+  try {
+    if (id) sessionStorage.setItem(activeServerDraftKey(), String(id));
+    else sessionStorage.removeItem(activeServerDraftKey());
+  } catch (_) {}
+}
+
+// Opening ?draft=ID copies the saved sides into the local autosave, so side and
+// variant switches keep working as before. The parameter is then removed from
+// the address, otherwise a reload would discard edits made since opening.
+async function applyServerDraftFromConfig() {
+  const draft = constructorConfig.draft;
+  if (!draft?.id) return;
+
+  for (const side of ['front', 'back']) {
+    const saved = draft.sides?.[side];
+    const payload = {
+      canvasSize: saved?.canvasSize || LOGICAL_CANVAS_SIZE,
+      layers: Array.isArray(saved?.layers) ? saved.layers : [],
+      selectedId: null,
+    };
+    const key = constructorDraftKey(side);
+    try {
+      await draftPut(key, payload);
+    } catch (_) {
+      try { sessionStorage.setItem(key, JSON.stringify(payload)); } catch (_) {}
+    }
+  }
+
+  setActiveServerDraftId(draft.id);
+  const url = new URL(window.location.href);
+  url.searchParams.delete('draft');
+  window.history.replaceState(window.history.state, '', url.toString());
+}
+
+let serverDraftSaving = false;
+async function saveDraftToServer() {
+  if (serverDraftSaving) return;
+  if (!constructorConfig.isAuthenticated) {
+    showToast(@json(__('site.drafts_login_required')));
+    if (!@json($miniApp)) setTimeout(() => { window.location.href = constructorConfig.routes.login; }, 1200);
+    return;
+  }
+
+  const button = document.getElementById('editorSaveDraft');
+  serverDraftSaving = true;
+  if (button) button.disabled = true;
+  showToast(@json(__('site.drafts_saving')));
+
+  try {
+    await saveCurrentSideDraft();
+    const sides = {};
+    let previewSide = null;
+    let previewLayers = null;
+    for (const side of ['front', 'back']) {
+      const sideLayers = await getLayersForOrderSide(side);
+      if (!constructorConfig.printAreas?.[side] && sideLayers.length === 0) continue;
+      sides[side] = { canvasSize: LOGICAL_CANVAS_SIZE, layers: serializeLayerList(sideLayers, true) };
+      if (!previewSide && sideLayers.some(visibleLayer)) {
+        previewSide = side;
+        previewLayers = sideLayers;
+      }
+    }
+
+    if (!previewSide) {
+      showToast(@json(__('site.drafts_empty')));
+      return;
+    }
+
+    let previewImage = null;
+    try {
+      previewImage = await getDraftPreviewDataUrl(previewSide, previewLayers);
+    } catch (_) {}
+
+    const payload = {
+      product_id: constructorConfig.product.id,
+      variant_id: constructorConfig.variant?.id || null,
+      sides,
+      preview_image: previewImage,
+    };
+
+    let response = await sendDraftRequest(getActiveServerDraftId(), payload);
+    if (response.status === 404 && getActiveServerDraftId()) {
+      // The draft was deleted elsewhere: save this work as a new one.
+      setActiveServerDraftId(null);
+      response = await sendDraftRequest(null, payload);
+    }
+
+    if (response.status === 401 || response.status === 419) {
+      showToast(@json(__('site.drafts_login_required')));
+      return;
+    }
+
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = body.message || Object.values(body.errors || {}).flat()[0];
+      showToast(message || @json(__('site.drafts_save_error')));
+      return;
+    }
+
+    setActiveServerDraftId(body.data?.id);
+    showToast(@json(__('site.drafts_saved')));
+  } catch (error) {
+    console.warn('Server draft save failed', error);
+    showToast(@json(__('site.drafts_save_error')));
+  } finally {
+    serverDraftSaving = false;
+    if (button) button.disabled = false;
+  }
+}
+
+function sendDraftRequest(id, payload) {
+  return fetch(id ? `${constructorConfig.routes.drafts}/${id}` : constructorConfig.routes.drafts, {
+    method: id ? 'PUT' : 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+// A small JPEG keeps the list light; the editor reloads the full layers anyway.
+async function getDraftPreviewDataUrl(side, layerList) {
+  const full = new Image();
+  full.src = await getFullDataUrlForSideLayers(side, layerList);
+  await full.decode();
+  const size = 480;
+  const tmp = document.createElement('canvas');
+  tmp.width = size;
+  tmp.height = size;
+  const tc = tmp.getContext('2d');
+  tc.fillStyle = '#ffffff';
+  tc.fillRect(0, 0, size, size);
+  tc.drawImage(full, 0, 0, size, size);
+  return tmp.toDataURL('image/jpeg', 0.85);
+}
+
 // Restore draft first, THEN apply pending AI print on top: otherwise the AI
 // layer can be added and immediately wiped out when the draft restore replaces
 // the in-memory layers array.
 async function restoreCurrentSideDraftThenLoadPendingAiPrint() {
   try {
+    await applyServerDraftFromConfig();
     await restoreCurrentSideDraft();
   } finally {
     loadPendingAiPrint();

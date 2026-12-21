@@ -29,11 +29,15 @@ class TelegramMiniAppController extends Controller
                 ->with(['variants' => fn ($query) => $query->where('is_active', true)->whereHas('printAreas')->with('printAreas')->orderBy('id')])
                 ->orderBy('id')->get();
             $orders = $screen === 'orders' ? $user->orderRequests()->with('items.product')->latest()->limit(50)->get() : collect();
+            $drafts = in_array($screen, ['studio', 'profile'], true)
+                ? $user->designDrafts()->with('product')->latest('updated_at')->get()
+                : collect();
 
             return response()->view('mini-app.index', [
                 'screen' => $screen,
                 'products' => $products,
                 'orders' => $orders,
+                'drafts' => $drafts,
                 'user' => $user,
                 'isDemo' => $mode === 'demo',
             ])->header('Cache-Control', 'no-store, private');
