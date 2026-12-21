@@ -114,5 +114,7 @@ jobs:
       contents: read
       packages: read
     uses: ./.github/workflows/deploy.yml
+    # The production environment secrets only reach the called workflow when inherited.
+    secrets: inherit
     with:
       image_tag: ${{ github.sha }}
